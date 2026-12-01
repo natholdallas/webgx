@@ -1110,8 +1110,123 @@ lint() {
   success "ALL CHECKS PASSED"
 }
 
+# In-place sed for this platform; writes the command into the array named $1.
+sed_in_place() {
+  local -n out=$1
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    out=(sed -i "")
+  else
+    out=(sed -i)
+  fi
+}
+
+# Set detected_db_name to the [db] name in conf.toml/conf.server.toml, or empty
+# when absent or not a bare identifier the driver accepts.
+detect_db_name() {
+  detected_db_name=""
+  local f name
+  for f in conf.toml conf.server.toml; do
+    [ -f "$f" ] || continue
+    name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$f" 2>/dev/null | head -n1)
+    if [ -n "$name" ]; then
+      detected_db_name="$name"
+      break
+    fi
+  done
+  if [ -n "$detected_db_name" ] && [[ ! "$detected_db_name" =~ ^[A-Za-z0-9_]+$ ]]; then
+    warn "Unusual database name '$detected_db_name'; leaving [db] name to the rename."
+    detected_db_name=""
+  fi
+}
+
+# Point [db] name at $2 in config file $1, when the file has one.
+set_db_name() {
+  local file=$1 target=$2
+  [ -f "$file" ] || return 0
+  local -a sed_cmd
+  sed_in_place sed_cmd
+  "${sed_cmd[@]}" '/^\[db\]/,/^\[/ s/^\([[:space:]]*name[[:space:]]*=[[:space:]]*\).*/\1"'"$target"'"/' "$file"
+}
+
+# Point [db] name at $1 in every config that carries one.
+rewrite_db_names() {
+  local target=$1 f
+  for f in conf.toml conf.server.toml assets/conf.toml; do
+    set_db_name "$f" "$target"
+  done
+}
+
+# Capture each config's own [db] name so a plain rename can restore it after the
+# global replacement. Fills db_names[<file>].
+declare -A db_names=()
+capture_db_names() {
+  db_names=()
+  local f name
+  for f in conf.toml conf.server.toml; do
+    [ -f "$f" ] || continue
+    name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$f" 2>/dev/null | head -n1)
+    [ -n "$name" ] || continue
+    if [[ "$name" =~ ^[A-Za-z0-9_]+$ ]]; then
+      db_names["$f"]="$name"
+    else
+      warn "Unusual database name '$name' in $f; leaving it to the rename."
+    fi
+  done
+}
+
+# Replace every occurrence of $1 with $2 in project text files and rename any
+# directory named after it, deepest first. Skips .git, heavy/generated trees and
+# the read-only natholdallas submodule.
+replace_project_name() {
+  local old=$1 new=$2 d base old_esc new_esc
+  local -a sed_cmd
+  sed_in_place sed_cmd
+  old_esc=$(sed 's/[\/&\\]/\\&/g' <<<"$old")
+  new_esc=$(sed 's/[\/&\\]/\\&/g' <<<"$new")
+  find . \
+    \( -name ".git" \
+    -o -name "node_modules" \
+    -o -name ".nuxt" \
+    -o -name ".output" \
+    -o -name "dist" \
+    -o -name "docs" \
+    -o -name "logs" \
+    -o -name "media" \
+    -o -name "bin" \
+    -o -name "go.sum" \
+    -o -name "pnpm-lock.yaml" \
+    -o -name "target" \
+    -o -name "build" \
+    -o -name ".gradle" \
+    -o -name ".kotlin" \
+    -o -name "*.pem" \
+    -o -path "./web/packages/natholdallas" \) -prune \
+    -o -type f \
+    \( -name "*.go" -o -name "*.md" -o -name "*.mod" -o -name "*.toml" \
+    -o -name "*.service" -o -name "*.sh" -o -name "*.json" \
+    -o -name "*.yml" -o -name "*.yaml" -o -name "*.ts" \
+    -o -name "*.tsx" -o -name "*.vue" -o -name "*.nuxtrc" \
+    -o -name "*.conf" -o -name "*.rs" -o -name "*.kt" -o -name "*.kts" \
+    -o -name "*.xml" -o -name "*.pro" -o -name "*.css" -o -name "*.scss" \
+    -o -name "*.html" -o -name "*.example" -o -name "Caddyfile*" \
+    -o -name "*.env" -o -name "*.lock" -o -name ".gitmodules" \) \
+    -exec "${sed_cmd[@]}" "s/${old_esc}/${new_esc}/g" {} +
+  # sed rewrites file contents only; directories named after the project (the
+  # Android package path com/<pname>/...) need an explicit rename, deepest first.
+  find . \
+    \( -name ".git" -o -name "node_modules" -o -name "target" \
+    -o -name ".gradle" -o -name "build" -o -name ".nuxt" \
+    -o -name ".output" -o -name "dist" \
+    -o -path "./web/packages/natholdallas" \) -prune \
+    -o -type d -name "*${old}*" -print | sort -r |
+    while IFS= read -r d; do
+      base="${d##*/}"
+      mv "$d" "${d%/*}/${base//"$old"/"$new"}"
+    done
+}
+
 renewal() {
-  local new_name="" skip_backup=false arg SED_CMD=()
+  local new_name="" skip_backup=false arg
   for arg in "$@"; do
     case "$arg" in
     --no-backup) skip_backup=true ;;
@@ -1182,12 +1297,8 @@ renewal() {
       # The live database is named after the old project; remember it so the
       # rename does not repoint the app at a database that does not exist.
       if [ -f conf.toml ] || [ -f conf.server.toml ]; then
-        db_name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' conf.toml 2>/dev/null | head -n1)
-        [ -n "$db_name" ] || db_name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' conf.server.toml 2>/dev/null | head -n1)
-        if [ -n "$db_name" ] && [[ ! "$db_name" =~ ^[A-Za-z0-9_]+$ ]]; then
-          warn "Unusual database name '$db_name'; leaving [db] name to the rename."
-          db_name=""
-        fi
+        detect_db_name
+        db_name="$detected_db_name"
         if [ -f conf.toml ]; then
           cp conf.toml "${backup_prefix}.conf.toml" || return 1
           info "conf.toml backed up to ${backup_prefix}.conf.toml"
@@ -1202,65 +1313,14 @@ renewal() {
     rm -rf .git
     rm -rf web/packages/natholdallas
     rm .gitmodules
-    # replace all occurrences of old_name with new_name (escape sed special chars)
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-      # macOS syntax
-      SED_CMD=(sed -i "")
-    else
-      # Linux syntax
-      SED_CMD=(sed -i)
-    fi
-    local pname_esc new_name_esc
-    pname_esc=$(sed 's/[\/&\\]/\\&/g' <<<"$pname")
-    new_name_esc=$(sed 's/[\/&\\]/\\&/g' <<<"$new_name")
-    find . \
-      \( -name ".git" \
-      -o -name "node_modules" \
-      -o -name ".nuxt" \
-      -o -name ".output" \
-      -o -name "dist" \
-      -o -name "docs" \
-      -o -name "logs" \
-      -o -name "media" \
-      -o -name "bin" \
-      -o -name "go.sum" \
-      -o -name "pnpm-lock.yaml" \
-      -o -name "target" \
-      -o -name "build" \
-      -o -name ".gradle" \
-      -o -name ".kotlin" \
-      -o -name "*.pem" \) -prune \
-      -o -type f \
-      \( -name "*.go" -o -name "*.md" -o -name "*.mod" -o -name "*.toml" \
-      -o -name "*.service" -o -name "*.sh" -o -name "*.json" \
-      -o -name "*.yml" -o -name "*.yaml" -o -name "*.ts" \
-      -o -name "*.tsx" -o -name "*.vue" -o -name "*.nuxtrc" \
-      -o -name "*.conf" -o -name "*.rs" -o -name "*.kt" -o -name "*.kts" \
-      -o -name "*.xml" -o -name "*.pro" -o -name "*.css" -o -name "*.scss" \
-      -o -name "*.html" -o -name "*.example" -o -name "Caddyfile*" \
-      -o -name "*.env" -o -name "*.lock" -o -name ".gitmodules" \) \
-      -exec "${SED_CMD[@]}" "s/${pname_esc}/${new_name_esc}/g" {} +
-    # sed rewrites file contents only; directories named after the project (the
-    # Android package path com/<pname>/...) need an explicit rename, deepest first.
-    find . \
-      \( -name ".git" -o -name "node_modules" -o -name "target" \
-      -o -name ".gradle" -o -name "build" -o -name ".nuxt" \
-      -o -name ".output" -o -name "dist" \) -prune \
-      -o -type d -name "*${pname}*" -print | sort -r |
-      while IFS= read -r d; do
-        local base="${d##*/}"
-        mv "$d" "${d%/*}/${base//"$pname"/"$new_name"}"
-      done
+    replace_project_name "$pname" "$new_name"
     # sed pointed [db] name at the new project. Keep the existing database when
     # a backup preserved it; otherwise sanitize the new name, because the DB
     # driver only accepts bare identifiers (letters, digits, underscore) and a
     # pname may contain hyphens.
-    local db_target f
+    local db_target
     db_target="${db_name:-${new_name//-/_}}"
-    for f in conf.toml conf.server.toml assets/conf.toml; do
-      [ -f "$f" ] || continue
-      "${SED_CMD[@]}" '/^\[db\]/,/^\[/ s/^\([[:space:]]*name[[:space:]]*=[[:space:]]*\).*/\1"'"$db_target"'"/' "$f"
-    done
+    rewrite_db_names "$db_target"
     if [ -n "$db_name" ]; then
       info "conf.toml/conf.server.toml [db] name kept as '$db_name'"
     else
@@ -1283,6 +1343,69 @@ renewal() {
     git add -A
     git commit -m "initialize"
     success "Project initialized successfully."
+  fi
+}
+
+# Rename the project in place: global replace of the project name while keeping
+# .git, the submodule and the existing database name. Unlike `renewal` it never
+# deletes history, re-inits git, or recreates .env files.
+rename() {
+  local new_name="" arg
+  for arg in "$@"; do
+    case "$arg" in
+    -*)
+      error "Unknown rename option: $arg"
+      usage >&2
+      return 1
+      ;;
+    *)
+      if [ -n "$new_name" ]; then
+        error "Unexpected rename argument: $arg"
+        return 1
+      fi
+      new_name="$arg"
+      ;;
+    esac
+  done
+  if [ -z "$new_name" ]; then
+    read -rp "Input new project name: " new_name
+  fi
+  if [ -z "$new_name" ]; then
+    warn "Missing Project Name."
+    return 0
+  fi
+  validate_pname "$new_name" || return 1
+  if [ "$new_name" = "$pname" ]; then
+    warn "New name '$new_name' equals the current name; nothing to do."
+    return 0
+  fi
+
+  echo "Project Rename"
+  echo "--------------------------------------------------"
+  echo "This keeps the existing repository and history:"
+  echo -e "1. GLOBAL REPLACE: All occurrences of '$pname' (including main.sh) will be changed to '$new_name'."
+  echo -e "2. GIT: .git is kept; no history is deleted and no re-init happens."
+  echo -e "3. CONFIG: .env files are not recreated; conf.toml/conf.server.toml keep their [db] name."
+  echo "--------------------------------------------------"
+
+  read -rp "Are you sure you want to proceed? (y/N): " confirm
+  if [[ "$confirm" =~ ^[yY](es)?$ ]]; then
+    local f db_target
+    db_target="${new_name//-/_}"
+    capture_db_names
+    replace_project_name "$pname" "$new_name"
+    for f in conf.toml conf.server.toml; do
+      [ -f "$f" ] || continue
+      if [ -n "${db_names[$f]:-}" ]; then
+        set_db_name "$f" "${db_names[$f]}"
+        info "$f [db] name kept as '${db_names[$f]}'"
+      else
+        set_db_name "$f" "$db_target"
+        info "$f [db] name set to '$db_target' (bare identifier)"
+      fi
+    done
+    set_db_name assets/conf.toml "$db_target"
+    success "Renamed '$pname' -> '$new_name'. Review with 'git diff', then commit with ./main.sh push."
   fi
 }
 
@@ -2244,6 +2367,7 @@ usage() {
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite deploy.conf/conf.toml/conf.server.toml (wipes jwt secrets)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "servers" "List available servers/apps (see deploy.conf)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "init" "Init project & install dependencies"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "rename" "Change the project name (keeps .git history)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "renewal" "Renew project (irreversible)"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--no-backup" "Skip the git bundle + conf.toml backup (fully irreversible)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "clean" "Clean project cache"
@@ -2291,6 +2415,7 @@ main() {
   copyfile) copyfile "$@" ;;
   servers) list "$@" ;;
   init) init "$@" ;;
+  rename) rename "${@:2}" ;;
   renewal) renewal "${@:2}" ;;
   clean) clean "$@" ;;
   serverlog) serverlog "$@" ;;

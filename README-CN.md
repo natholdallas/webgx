@@ -101,6 +101,13 @@
 ./main.sh renewal my-awesome-project --no-backup
 ```
 
+原地修改项目名（保留 `.git` 历史、子模块以及各配置里的 `[db]` 库名）请用 `rename`，
+它不会像 `renewal` 那样重置项目：
+
+```bash
+./main.sh rename my-new-name
+```
+
 ### 开发
 
 ```bash

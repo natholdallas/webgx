@@ -101,6 +101,13 @@
 ./main.sh renewal my-awesome-project --no-backup
 ```
 
+To rename an existing project in place — keeping `.git` history, the submodule and
+each config's `[db]` name — use `rename` instead of the destructive `renewal`:
+
+```bash
+./main.sh rename my-new-name
+```
+
 ### Development
 
 ```bash
