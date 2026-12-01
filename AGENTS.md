@@ -9,6 +9,7 @@
 - **API/swagger change:** run `./main.sh docs` (swag + SDK generation).
 - **Frontend change:** run `pnpm lint` from `web/` (or `pnpm lint:fix`); fix every warning and error.
 - **Never hand-edit generated files:** `docs/`, `web/packages/sdk/src/{usr,adm}/`, `.nuxt/`, `dist/`, `bin/backend`. The generated SDK directories and `docs/` are gitignored.
+- **Never modify submodule code.** Every path listed in `.gitmodules` — currently `web/packages/natholdallas` (separate repo) — is read-only: never edit, generate into, format, commit, or otherwise change files there, even if a task appears to need it. If a change there seems required, stop and **ask the user first**: state what must change, why, and the alternatives (workaround in this repo vs. editing the submodule), then wait for approval. Do not touch it as a side effect of an unrelated task.
 - **Never write `_ = expr`** to discard a value/error. Handle, log, or propagate it.
 - **Do not edit `main.sh` to add servers/apps.** Edit `deploy.conf`.
 - Order of operations: `init → copyfile → (edit conf.toml) → dev`; then `build → deploy`.

@@ -1221,28 +1221,97 @@ clean() {
 }
 
 push() {
-  local commit_info=$2
-  if [ -z "$2" ]; then
+  local commit_info sub_module=false arg
+  for arg in "${@:2}"; do
+    case "$arg" in
+    --sub-module) sub_module=true ;;
+    *) commit_info="$arg" ;;
+    esac
+  done
+  if [ -z "$commit_info" ]; then
     warn "Missing commit message, using default 'upd'"
     commit_info=upd
   fi
-  if [ -z "$(git status --porcelain)" ]; then
+
+  # git scope: the main repo, or the natholdallas submodule with --sub-module
+  local -a g=(git)
+  if [ "$sub_module" = true ]; then
+    if [ ! -e "web/packages/natholdallas/.git" ]; then
+      error "Submodule 'web/packages/natholdallas' is not initialized."
+      return 1
+    fi
+    g=(git -C web/packages/natholdallas)
+  fi
+
+  if [ -z "$("${g[@]}" status --porcelain)" ]; then
     info "Working tree clean — already committed, skipping commit."
   else
-    git add -A
-    if ! git commit -m "$commit_info"; then
+    "${g[@]}" add -A
+    if ! "${g[@]}" commit -m "$commit_info"; then
       error "Commit failed, aborting push."
       return 1
     fi
   fi
   local branch
-  branch=$(git branch --show-current 2>/dev/null)
+  branch=$("${g[@]}" branch --show-current 2>/dev/null)
   if [ -z "$branch" ]; then
     warn "Detached HEAD — cannot determine upstream."
-  elif ! git config "branch.$branch.remote" >/dev/null 2>&1 && ! git branch -r | grep -q "origin/$branch$"; then
+  elif ! "${g[@]}" config "branch.$branch.remote" >/dev/null 2>&1 && ! "${g[@]}" branch -r | grep -q "origin/$branch$"; then
     warn "No upstream for branch '$branch'. Set upstream: git push -u origin $branch"
   fi
-  git push
+  "${g[@]}" push
+}
+
+# Update every submodule declared in .gitmodules with `git pull --ff-only`.
+# On a fresh clone `git submodule update` leaves a detached HEAD, so a
+# submodule without a branch is switched to the remote default branch first.
+pull() {
+  local arg
+  for arg in "${@:2}"; do
+    error "Unknown pull option: $arg"
+    usage >&2
+    return 1
+  done
+
+  local -a paths=()
+  local line
+  while IFS= read -r line; do
+    [ -n "$line" ] && paths+=("$line")
+  done < <(git config --file .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null | awk '{print $2}')
+  if [ "${#paths[@]}" -eq 0 ]; then
+    warn "No submodules declared in .gitmodules."
+    return 0
+  fi
+
+  local path branch failed=0
+  for path in "${paths[@]}"; do
+    if [ ! -e "$path/.git" ]; then
+      info "Initializing submodule $path"
+      if ! git submodule update --init --recursive -- "$path"; then
+        failed=1
+        continue
+      fi
+    fi
+    branch=$(git -C "$path" branch --show-current 2>/dev/null)
+    if [ -z "$branch" ]; then
+      branch=$(git -C "$path" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+      branch=${branch#origin/}
+      if [ -z "$branch" ]; then
+        error "Cannot determine the default branch of submodule '$path'."
+        failed=1
+        continue
+      fi
+      info "Checking out '$branch' in $path (detached HEAD)"
+      if ! git -C "$path" checkout "$branch"; then
+        failed=1
+        continue
+      fi
+    fi
+    info "Pulling $path ($branch)"
+    git -C "$path" pull --ff-only || failed=1
+  done
+  [ "$failed" -eq 0 ] && info "Submodules updated. Commit the new pointer with: ./main.sh push \"...\""
+  return "$failed"
 }
 
 # Create a GitHub repo, bind origin, set upstream (never pushes). Usage: README.
@@ -2045,6 +2114,8 @@ usage() {
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "once" "Print once then exit"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "<lines>" "Number of lines to show (default 100)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "push" "Commit (only if needed) & push to remote"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--sub-module" "Push web/packages/natholdallas instead"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "pull" "git pull --ff-only in every submodule"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "initremote" "Create GitHub repo (default: private), bind origin, set upstream (no push)"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "[name]" "Repo name (default: $pname)"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--public" "Create a public repo (default: private)"
@@ -2078,6 +2149,7 @@ main() {
   clean) clean "$@" ;;
   serverlog) serverlog "$@" ;;
   push) push "$@" ;;
+  pull) pull "$@" ;;
   initremote) initremote "$@" ;;
   *)
     usage
