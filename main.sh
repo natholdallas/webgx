@@ -43,6 +43,7 @@ remote_journalctl=""
 remote_nginx=""
 remote_caddy=""
 remote_mkdir=""
+remote_cat=""
 srv_name="" # selected server (set by select_server)
 srv_user=""
 srv_host=""
@@ -656,7 +657,7 @@ resolve_remote_bins() {
   local resolved n p
   # Single quotes are intentional: the loop must expand on the remote host.
   # shellcheck disable=SC2016
-  resolved=$(remote 'for b in systemctl install journalctl nginx caddy mkdir; do printf "%s=%s\n" "$b" "$(command -v "$b" 2>/dev/null)"; done') || return 1
+  resolved=$(remote 'for b in systemctl install journalctl nginx caddy mkdir cat; do printf "%s=%s\n" "$b" "$(command -v "$b" 2>/dev/null)"; done') || return 1
   while IFS='=' read -r n p; do
     case "$n" in
     systemctl) remote_systemctl="$p" ;;
@@ -665,10 +666,11 @@ resolve_remote_bins() {
     nginx) remote_nginx="$p" ;;
     caddy) remote_caddy="$p" ;;
     mkdir) remote_mkdir="$p" ;;
+    cat) remote_cat="$p" ;;
     esac
   done <<<"$resolved"
-  [ -n "$remote_systemctl" ] && [ -n "$remote_install" ] || {
-    error "cannot resolve systemctl/install on $ssh_target"
+  [ -n "$remote_systemctl" ] && [ -n "$remote_install" ] && [ -n "$remote_cat" ] || {
+    error "cannot resolve systemctl/install/cat on $ssh_target"
     return 1
   }
   return 0
@@ -676,7 +678,8 @@ resolve_remote_bins() {
 
 # Ensure remote has limited passwordless sudo for the commands this deploy needs.
 # All projects on the same server share one file: /etc/sudoers.d/<user>-<sudoers_name>.
-# Idempotent: probes one whitelisted command and skips when it already works.
+# Idempotent: compares the installed file with this rule set and only reinstalls
+# (one password prompt) when they differ.
 #
 # NOTE: `install` writing into /etc and `systemctl` over units is, in practice,
 # equivalent to root. That is unavoidable without a root-owned wrapper script, so
@@ -699,7 +702,10 @@ ensure_sudoers() {
     "$remote_systemctl is-active $pname"
     "$remote_systemctl daemon-reload"
     "$remote_install -d -o root -g root -m 0755 $systemd_root"
+    "$remote_install -d -o $srv_user -m 0750 $d"
     "$remote_install -o root -g root -m 0644 $d/$pname.service $sys/$pname.service"
+    # Used to compare this rule set against the installed file (see below).
+    "$remote_cat /etc/sudoers.d/$sudoer_file"
   )
   if [ -n "$remote_nginx" ]; then
     cmds+=(
@@ -707,6 +713,8 @@ ensure_sudoers() {
       "$remote_nginx -v"
       "$remote_systemctl reload nginx"
       "$remote_install -o root -g root -m 0644 $d/.webconf /etc/nginx/conf.d/$pname.conf"
+      "$remote_install -o root -g root -m 0644 $d/.webconf.prev /etc/nginx/conf.d/$pname.conf"
+      "$remote_install -o root -g root -m 0644 /dev/null /etc/nginx/conf.d/$pname.conf"
     )
   fi
   if [ -n "$remote_caddy" ]; then
@@ -716,6 +724,8 @@ ensure_sudoers() {
       "$remote_systemctl reload caddy"
       "$remote_mkdir -p /etc/caddy/conf.d"
       "$remote_install -o root -g root -m 0644 $d/.webconf /etc/caddy/conf.d/$pname.conf"
+      "$remote_install -o root -g root -m 0644 $d/.webconf.prev /etc/caddy/conf.d/$pname.conf"
+      "$remote_install -o root -g root -m 0644 /dev/null /etc/caddy/conf.d/$pname.conf"
     )
   fi
   if [ -n "$remote_journalctl" ]; then
@@ -726,8 +736,14 @@ ensure_sudoers() {
   commands="${commands%, }"
   local rule="$srv_user ALL=(root) NOPASSWD: $commands"
 
-  if remote "sudo -n $remote_systemctl daemon-reload >/dev/null 2>&1"; then
-    info "sudoers for $srv_user already configured, skipping."
+  # Skip only when the installed file is exactly this rule set. Probing a single
+  # command (daemon-reload) hid earlier gaps: a file missing one deploy command
+  # still answered the probe, and the deploy then failed at that command with no
+  # TTY to prompt on. Comparing the whole rule also picks up a newer main.sh.
+  local installed=""
+  installed=$(remote "sudo -n $remote_cat /etc/sudoers.d/$sudoer_file" 2>/dev/null) || installed=""
+  if [ "$installed" = "$rule" ]; then
+    info "sudoers for $srv_user already up to date, skipping."
     return 0
   fi
   if [ ! -t 0 ]; then
