@@ -2,6 +2,7 @@
 /logs
 /media
 /conf.toml
+/conf.server.toml
 /docs
 .DS_Store
 .idea/

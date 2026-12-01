@@ -78,12 +78,13 @@
 # First-time setup (install dependencies, init submodules)
 ./main.sh init
 
-# Copy config/env templates into place (conf.toml is gitignored)
+# Copy config/env templates into place (conf.toml / conf.server.toml are gitignored)
 ./main.sh copyfile
 ```
 
-> ⚠️ **运行前：** 编辑 `conf.toml`，填写 `secret.adm` / `secret.usr`
-> （32 字符字符串，必填——缺失时应用无法启动）。生成方式：
+> ⚠️ **运行前：** 编辑 `conf.toml`（本地开发）和 `conf.server.toml`（部署），
+> 两者都填写 `secret.adm` / `secret.usr`（32 字符字符串，必填——缺失时应用无法启动）。
+> `dev` 读取 `conf.toml`；`deploy`/`synconf` 只使用 `conf.server.toml`。生成方式：
 >
 > ```bash
 > ./bin/backend --gensec
@@ -131,14 +132,14 @@
 ### 工作流
 
 ```
-init → copyfile → (edit conf.toml) → dev
+init → copyfile → (edit conf.toml / conf.server.toml) → dev
 build → deploy
 ```
 
 ### 更多命令
 
 ```bash
-./main.sh synconf        # Sync conf.toml to the server
+./main.sh synconf        # Sync conf.server.toml to the server (覆盖远端 conf.toml)
 ./main.sh serverlog      # Tail remote service logs (journalctl -f)
 ./main.sh serverlog once # Print the log once, then exit
 ./main.sh clean          # Remove node_modules / dist / .nuxt / .output
@@ -166,8 +167,9 @@ use_rsync=true         # true=rsync, false=scp (env USE_RSYNC wins)
 
 - `none` —— 后端自己提供静态文件（默认，不生成也不安装站点配置）
 - `nginx` —— 渲染 `assets/nginx/*`，安装 `/etc/nginx/conf.d/$pname.conf` 并重载
-- `caddy` —— 渲染 `assets/caddy/*`，安装 `/etc/caddy/conf.d/$pname.conf`（并在主
-  Caddyfile 里加一行 `import conf.d/*.conf`），然后重载
+- `caddy` —— 渲染 `assets/caddy/*`，安装 `/etc/caddy/conf.d/$pname.conf` 并重载；
+  主 Caddyfile 必须一次性 import 该目录（`import /etc/caddy/conf.d/*.conf`），
+  deploy 不会改动它，缺失时会打印要添加的那一行
 
 当新配置无法通过 `nginx -t` / `caddy validate` 时，两者都会回滚到上一份站点配置。
 
@@ -303,11 +305,13 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
   标记会给出警告
 - `--force-service` 覆盖已存在的 systemd 单元文件（仅 systemctl 模式）
 - `./main.sh webconf [server]` 只安装/重载 Web 配置，不重新部署
+- `deploy` 不会覆盖远端 `conf.toml`：仅在远端缺失时从 `conf.server.toml` 上传一次；
+  需要重新同步时用 `synconf`
 
 > **sudoers：** 生成的 `/etc/sudoers.d/<user>-webdeploy` 只放行 `systemctl`、
-> 向 `/etc/...` 执行 `install`、`journalctl -u *`、`nginx`/`caddy` 检查以及 Caddy 的
-> `tee`。`install` + `systemctl` 实际上等价于 root —— 请在你掌控的机器上使用专用的部署
-> 账号，或以 `root` 部署（这会完全跳过 sudo）。
+> 向 `/etc/...` 执行 `install`、`journalctl -u *`、`nginx`/`caddy` 检查。`install` +
+> `systemctl` 实际上等价于 root —— 请在你掌控的机器上使用专用的部署账号，
+> 或以 `root` 部署（这会完全跳过 sudo）。
 
 ### `initremote`
 
@@ -326,7 +330,8 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
 ```
 webgx/
 ├── 📄 main.go                  # Backend entry point
-├── 📄 conf.toml                # App configuration (TOML, gitignored)
+├── 📄 conf.toml                # Local dev configuration (TOML, gitignored)
+├── 📄 conf.server.toml         # Deployment configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐
 ├── 📁 internal/                # Backend Go source
 │   ├── 📁 srv/                 #  HTTP routes & handlers

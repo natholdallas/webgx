@@ -78,12 +78,14 @@
 # First-time setup (install dependencies, init submodules)
 ./main.sh init
 
-# Copy config/env templates into place (conf.toml is gitignored)
+# Copy config/env templates into place (conf.toml / conf.server.toml are gitignored)
 ./main.sh copyfile
 ```
 
-> ⚠️ **Before running:** edit `conf.toml` and fill in `secret.adm` / `secret.usr`
-> (32-char strings, required — the app won't start without them). Generate them with:
+> ⚠️ **Before running:** edit `conf.toml` (local dev) and `conf.server.toml` (deployment)
+> and fill in `secret.adm` / `secret.usr` in both (32-char strings, required — the app
+> won't start without them). `dev` reads `conf.toml`; `deploy`/`synconf` only use
+> `conf.server.toml`. Generate a pair with:
 >
 > ```bash
 > ./bin/backend --gensec
@@ -131,14 +133,14 @@
 ### Workflow
 
 ```
-init → copyfile → (edit conf.toml) → dev
+init → copyfile → (edit conf.toml / conf.server.toml) → dev
 build → deploy
 ```
 
 ### More Commands
 
 ```bash
-./main.sh synconf        # Sync conf.toml to the server
+./main.sh synconf        # Sync conf.server.toml to the server (overwrites remote conf.toml)
 ./main.sh serverlog      # Tail remote service logs (journalctl -f)
 ./main.sh serverlog once # Print the log once, then exit
 ./main.sh clean          # Remove node_modules / dist / .nuxt / .output
@@ -167,8 +169,9 @@ and a remote directory name).
 
 - `none` — the backend serves static itself (default, no site config generated/installed)
 - `nginx` — renders `assets/nginx/*`, installs `/etc/nginx/conf.d/$pname.conf`, reloads
-- `caddy` — renders `assets/caddy/*`, installs `/etc/caddy/conf.d/$pname.conf` (+ an
-  `import conf.d/*.conf` line in the main Caddyfile), reloads
+- `caddy` — renders `assets/caddy/*`, installs `/etc/caddy/conf.d/$pname.conf`, reloads;
+  the main Caddyfile must import that directory once (`import /etc/caddy/conf.d/*.conf`)
+  — deploy never edits it and reports the line when it is missing
 
 Both roll back to the previous site config when the new one fails `nginx -t` / `caddy validate`.
 
@@ -309,11 +312,13 @@ does not become active fails the deploy (per server) instead of reporting succes
   they were built for a different server
 - `--force-service` overwrites an existing systemd unit file (systemctl mode only)
 - `./main.sh webconf [server]` installs/reloads the web config without redeploying
+- the remote `conf.toml` is never overwritten by `deploy`: it is uploaded from
+  `conf.server.toml` once, when missing — use `synconf` to re-sync it on demand
 
 > **sudoers:** the generated `/etc/sudoers.d/<user>-webdeploy` whitelists `systemctl`,
-> `install` into `/etc/...`, `journalctl -u *`, `nginx`/`caddy` checks and the Caddy
-> `tee`. `install` + `systemctl` is effectively root-equivalent — use a dedicated deploy
-> account on a machine you control, or deploy as `root` (which skips sudo entirely).
+> `install` into `/etc/...`, `journalctl -u *`, `nginx`/`caddy` checks. `install` +
+> `systemctl` is effectively root-equivalent — use a dedicated deploy account on a
+> machine you control, or deploy as `root` (which skips sudo entirely).
 
 ### `initremote`
 
@@ -332,7 +337,8 @@ Creates a GitHub repo (private by default), binds `origin`, and sets upstream �
 ```
 webgx/
 ├── 📄 main.go                  # Backend entry point
-├── 📄 conf.toml                # App configuration (TOML, gitignored)
+├── 📄 conf.toml                # Local dev configuration (TOML, gitignored)
+├── 📄 conf.server.toml         # Deployment configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐
 ├── 📁 internal/                # Backend Go source
 │   ├── 📁 srv/                 #  HTTP routes & handlers

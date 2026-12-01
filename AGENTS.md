@@ -12,7 +12,7 @@
 - **Never modify submodule code.** Every path listed in `.gitmodules` — currently `web/packages/natholdallas` (separate repo) — is read-only: never edit, generate into, format, commit, or otherwise change files there, even if a task appears to need it. If a change there seems required, stop and **ask the user first**: state what must change, why, and the alternatives (workaround in this repo vs. editing the submodule), then wait for approval. Do not touch it as a side effect of an unrelated task.
 - **Never write `_ = expr`** to discard a value/error. Handle, log, or propagate it.
 - **Do not edit `main.sh` to add servers/apps.** Edit `deploy.conf`.
-- Order of operations: `init → copyfile → (edit conf.toml) → dev`; then `build → deploy`.
+- Order of operations: `init → copyfile → (edit conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
 
 ## Project map
 
@@ -44,7 +44,7 @@ web/packages/natholdallas  git submodule: optional shared Nuxt modules
 - `servers[]` = `name|ssh_user|host`; the first is the default for `[server]` commands; `deploy` ships to every entry (frontends rebuilt per-server env). Root users skip sudo.
 - `app_env[]` = `server:app:VAR`; explicit values beat `.env.production`. `NUXT_PUBLIC_API_BASE` is derived from `domain_api`, `NUXT_PUBLIC_SITE_URL` from `domain_<app>`.
 - `domain_<endpoint>` = bare `hostname[:port]`; empty disables it. Endpoints are `domain_api`, `domain_media`, and one `domain_<app>` per app. Nginx sites listen on `:80` (use certbot for TLS); Caddy does auto-HTTPS.
-- `web_server` = `none|nginx|caddy` (default `none`). When set, `deploy`/`webconf` render `assets/<kind>/*`, install/reload the remote config, and **rewrite remote `conf.toml`**: `debug=false`, `swagger=false`, `nginx=true`, `resources.media-url` when fronted, and rebuild `[cors] prd` (keep non-URL schemes like Tauri, drop stale http(s) origins, add http+https for each site). `webconf` runs before the backend restart; a failed web config fails the deploy.
+- `web_server` = `none|nginx|caddy` (default `none`). When set, `deploy`/`webconf` render `assets/<kind>/*`, install/reload the remote config, and **rewrite remote `conf.toml`**: `debug=false`, `swagger=false`, `nginx=true`, `resources.media-url` when fronted, and rebuild `[cors] prd` (keep non-URL schemes like Tauri, drop stale http(s) origins, add http+https for each site). Caddy needs the main `/etc/caddy/Caddyfile` to import `/etc/caddy/conf.d` exactly once: the deploy never edits that shared file and fails with the line to add (or the duplicate to remove). `webconf` runs before the backend restart; a failed web config fails the deploy.
 - `deploy_mode` = `systemctl` (default) or `tmux`; there is no CLI flag or subcommand. `systemctl` installs `assets/run.service` when changed, runs as the deploy user with hardening, stops the service before unzip (ETXTBSY), restarts with a health check, and uses the shared sudoers file `/etc/sudoers.d/<user>-webdeploy`. `tmux` restarts a remote tmux session running `./bin/backend` after `unzip -tq`.
 - `use_rsync`: `true`=rsync, `false`=scp; the tool must exist locally.
 - Derived, never configured: API upstream from `conf.toml` `[app] port`; nginx body limit from `[app] body-limit` (MB). Override with `WEB_API_ADDR`/`CLIENT_MAX_BODY`.
@@ -53,8 +53,8 @@ web/packages/natholdallas  git submodule: optional shared Nuxt modules
 
 ## Go specifics
 
-- Module `webgx`; build output `bin/backend`; config `conf.toml` (gitignored, template `assets/conf.toml`). HTTP port comes from `[app] port` (template: 8080).
-- `secret.adm` / `secret.usr` are required 32-char strings. `./bin/backend --gensec` prints them; paste into `conf.toml`.
+- Module `webgx`; build output `bin/backend`; config `conf.toml` (gitignored, template `assets/conf.toml`); deployment config `conf.server.toml` (gitignored, same template). HTTP port comes from `[app] port` (template: 8080).
+- `secret.adm` / `secret.usr` are required 32-char strings. `./bin/backend --gensec` prints them; paste into `conf.toml` and `conf.server.toml`.
 - Hot reload: `gowatch -o bin/backend`. Go uses 4-space tab indent.
 - CLI flags: `--adm`, `--usr`, `--db-reset`, `--db-create`, `--db-migrate`, `--db-sync`, `--db-reset-table`, `--sync` (run the cron task once), `--mock`, `--gensec`. Defined in `internal/conf/flag.go`, dispatched in `internal/flag/flag.go`; `PreRun()` before `db.Connect()`, `Run()` after. Scripts in `internal/flag/runner.go` return `error`; no `os.Exit`/`fail()`.
 - Auto-migrate: `db.Connect()` runs `db.Migrate()` when `db.auto-migrate=true`.

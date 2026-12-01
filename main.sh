@@ -33,7 +33,6 @@ remote_install=""
 remote_journalctl=""
 remote_nginx=""
 remote_caddy=""
-remote_tee=""
 remote_mkdir=""
 srv_name=""                        # selected server (set by select_server)
 srv_user=""
@@ -49,9 +48,30 @@ info() { echo -e "\033[1;36m[INFO]\033[0m $1"; }
 warn() { echo -e "\033[1;33m[WARN]\033[0m $1"; }
 error() { echo -e "\033[0;31m[ERROR]\033[0m $1"; }
 
+# Quote one word for a POSIX shell. Used for data (paths, sudo rules) that has
+# to survive the remote login shell before the remote interpreter sees it.
+sh_quote() {
+  local s=$1
+  s=${s//\'/\'\\\'\'}
+  printf "'%s'" "$s"
+}
+
+# Run a command on the remote host under POSIX sh. ssh hands its command string
+# to the user's login shell (bash, zsh, fish, csh, ...), so bash-isms like
+# `for ... do ... done` break when that shell is fish. Feeding the script to
+# `sh -s` on stdin leaves the login shell parsing only the words `sh -s`.
 remote() {
   # shellcheck disable=SC2029
-  ssh "$ssh_target" "$@"
+  ssh "$ssh_target" sh -s <<<"$*"
+}
+
+# Same, for a bash script already piped on stdin: arguments become $1.., quoted
+# so a non-POSIX login shell (fish) passes them through intact.
+remote_bash() {
+  local arg q=""
+  for arg in "$@"; do q+="$(sh_quote "$arg") "; done
+  # shellcheck disable=SC2029
+  ssh "$ssh_target" "bash -s -- ${q% }"
 }
 
 remote_util() {
@@ -559,7 +579,7 @@ deploy_tmux() {
 
   # remote shell
   info "Restarting remote service..."
-  remote "bash -s" -- "$tmux_dir" "$pname" <<'EOF' || return 1
+  remote_bash "$tmux_dir" "$pname" <<'EOF' || return 1
         set -e
         REMOTE_DIR="$1"
         REMOTE_PNAME="$2"
@@ -605,8 +625,12 @@ tighten_deploy_dir() {
 sync_conf_if_missing() {
   local remote_dir="$1"
   if ! remote "test -f $remote_dir/conf.toml"; then
-    info "No remote conf.toml, syncing local conf.toml..."
-    remote_util conf.toml "$remote_dir" || return 1
+    [ -f conf.server.toml ] || {
+      error "No remote conf.toml and no local conf.server.toml — run ./main.sh copyfile and fill it in."
+      return 1
+    }
+    info "No remote conf.toml, syncing conf.server.toml..."
+    remote_util conf.server.toml "$remote_dir/conf.toml" || return 1
     # conf.toml holds the JWT secrets: it is never world-readable.
     remote "chmod 600 $remote_dir/conf.toml" || return 1
   else
@@ -623,7 +647,7 @@ resolve_remote_bins() {
   local resolved n p
   # Single quotes are intentional: the loop must expand on the remote host.
   # shellcheck disable=SC2016
-  resolved=$(remote 'for b in systemctl install journalctl nginx caddy tee mkdir; do printf "%s=%s\n" "$b" "$(command -v "$b" 2>/dev/null)"; done') || return 1
+  resolved=$(remote 'for b in systemctl install journalctl nginx caddy mkdir; do printf "%s=%s\n" "$b" "$(command -v "$b" 2>/dev/null)"; done') || return 1
   while IFS='=' read -r n p; do
     case "$n" in
     systemctl) remote_systemctl="$p" ;;
@@ -631,7 +655,6 @@ resolve_remote_bins() {
     journalctl) remote_journalctl="$p" ;;
     nginx) remote_nginx="$p" ;;
     caddy) remote_caddy="$p" ;;
-    tee) remote_tee="$p" ;;
     mkdir) remote_mkdir="$p" ;;
     esac
   done <<<"$resolved"
@@ -684,7 +707,6 @@ ensure_sudoers() {
       "$remote_systemctl reload caddy"
       "$remote_mkdir -p /etc/caddy/conf.d"
       "$remote_install -o root -g root -m 0644 $d/.webconf /etc/caddy/conf.d/$pname.conf"
-      "$remote_tee -a /etc/caddy/Caddyfile"
     )
   fi
   if [ -n "$remote_journalctl" ]; then
@@ -707,7 +729,7 @@ ensure_sudoers() {
   # The candidate is written to a private mktemp in the user's home, validated,
   # then installed with root ownership: never a predictable /tmp path.
   local rc=0
-  ssh -t "$ssh_target" bash -s -- "$sudoer_file" "$rule" <<'EOF' || rc=$?
+  ssh -t "$ssh_target" "bash -s -- $(sh_quote "$sudoer_file") $(sh_quote "$rule")" <<'EOF' || rc=$?
     set -e
     FILE="$1"; RULE="$2"
     umask 077
@@ -761,9 +783,11 @@ deploy_systemctl() {
 
   # e. extract + install service + start + health check (sudo whitelisted)
   info "Extracting & registering systemd service..."
-  remote "bash -s" -- "$systemd_dir" "$sys" "$pname" "$force_service" "$SUDO" "$remote_systemctl" "$remote_install" <<'EOF' || return 1
+  remote_bash "$systemd_dir" "$sys" "$pname" "$force_service" "$SUDO" "$remote_systemctl" "$remote_install" \
+    "$remote_journalctl" <<'EOF' || return 1
         set -e
         SRV="$1"; SYS="$2"; P="$3"; FORCE="$4"; SUDO="$5"; SYSTEMCTL="$6"; INSTALL="$7"
+        JOURNALCTL="$8"
         cd "$SRV" || { echo "Directory not found" >&2; exit 1; }
         [ -f web.zip ] || { echo "web.zip missing" >&2; exit 1; }
         command -v unzip >/dev/null 2>&1 || { echo "unzip missing on remote" >&2; exit 1; }
@@ -781,11 +805,18 @@ deploy_systemctl() {
         rm -f "${SRV}/${P}.service"
         $SUDO "$SYSTEMCTL" enable "$P"
         $SUDO "$SYSTEMCTL" restart "$P"
-        for i in $(seq 1 15); do
-          $SUDO "$SYSTEMCTL" is-active "$P" >/dev/null 2>&1 && exit 0
+        # Type=simple reports active as soon as the process is exec'd, so a
+        # panic a second later would still look healthy. Require the unit to
+        # stay active across a short stability window before declaring success.
+        for i in $(seq 1 10); do
+          if $SUDO "$SYSTEMCTL" is-active "$P" >/dev/null 2>&1; then
+            sleep 2
+            $SUDO "$SYSTEMCTL" is-active "$P" >/dev/null 2>&1 && exit 0
+          fi
           sleep 1
         done
-        echo "Service $P failed to start" >&2
+        echo "Service $P failed to stay active after start; recent log:" >&2
+        [ -n "$JOURNALCTL" ] && { $SUDO "$JOURNALCTL" -u "$P" 2>&1 | tail -20 >&2 || true; }
         exit 1
 EOF
   info "Systemctl deployment successful."
@@ -803,12 +834,16 @@ deploy_dir() {
 synconf() {
   local server="$2" d
   select_server "$server" || return 1
+  [ -f conf.server.toml ] || {
+    error "conf.server.toml missing — run ./main.sh copyfile and fill in the server's DB/secrets."
+    return 1
+  }
   d=$(deploy_dir) || return 1
   remote "mkdir -p $d" || return 1
-  remote_util conf.toml "$d" || return 1
+  remote_util conf.server.toml "$d/conf.toml" || return 1
   remote "chmod 600 $d/conf.toml" || return 1
   tighten_deploy_dir "$d" || return 1
-  info "conf.toml synced to $srv_name:$d"
+  info "conf.server.toml synced to $srv_name:$d/conf.toml"
 }
 
 # Copy an env template, keeping an existing file (it may hold local overrides)
@@ -841,8 +876,16 @@ copyfile() {
       cp ./assets/conf.toml ./conf.toml
       info "Wrote conf.toml from template — fill in jwt.secret.adm / jwt.secret.usr."
     fi
+    # conf.server.toml is the deployment copy: server DB/domains/secrets, kept
+    # apart so a deploy never uses (or overwrites) the local dev config.
+    if [ -f ./conf.server.toml ] && [ "$force" = false ]; then
+      warn "conf.server.toml already exists, keeping it (use 'copyfile --force' to overwrite)."
+    else
+      cp ./assets/conf.toml ./conf.server.toml
+      info "Wrote conf.server.toml from template — fill in the server DB/domains/secrets."
+    fi
   else
-    info "No assets/conf.toml template, skipping (create conf.toml manually)."
+    info "No assets/conf.toml template, skipping (create conf.toml/conf.server.toml manually)."
   fi
 
   local entry name path cmd out_dir dev_env prod_env
@@ -1054,12 +1097,12 @@ renewal() {
   echo -e "1. GLOBAL REPLACE: All occurrences of '$pname' (including main.sh) will be changed to '$new_name'."
   echo -e "2. GIT RESET: The existing .git directory will be DELETED."
   if [ "$skip_backup" = true ]; then
-    echo -e "   (--no-backup: no git bundle, no conf.toml copy — history and secrets are LOST)"
+    echo -e "   (--no-backup: no git bundle, no conf.toml/conf.server.toml copy — history and secrets are LOST)"
   else
     echo -e "   (history is bundled next to the repo first)"
   fi
   echo -e "3. RE-INIT: A new git repository will be initialized in this directory."
-  echo -e "4. CONFIG: .env files will be recreated from assets/; conf.toml is kept, including its [db] name."
+  echo -e "4. CONFIG: .env files will be recreated from assets/; conf.toml and conf.server.toml are kept, including their [db] name."
   echo "--------------------------------------------------"
 
   # prompt for user confirmation
@@ -1068,7 +1111,7 @@ renewal() {
     local backup_prefix db_name=""
     backup_prefix="$(dirname "$PWD")/${pname}-pre-renewal-$(date +%Y%m%d-%H%M%S)"
     if [ "$skip_backup" = true ]; then
-      warn "Skipping backups (--no-backup): git history and conf.toml are unrecoverable, and [db] name follows the rename."
+      warn "Skipping backups (--no-backup): git history and conf.toml/conf.server.toml are unrecoverable, and [db] name follows the rename."
     else
       if git rev-parse --verify HEAD >/dev/null 2>&1; then
         if ! git bundle create "${backup_prefix}.bundle" --all >/dev/null; then
@@ -1081,14 +1124,21 @@ renewal() {
       fi
       # The live database is named after the old project; remember it so the
       # rename does not repoint the app at a database that does not exist.
-      if [ -f conf.toml ]; then
-        db_name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' conf.toml | head -n1)
-        if [ -n "$db_name" ] && [[ ! "$db_name" =~ ^[A-Za-z0-9_$-]+$ ]]; then
+      if [ -f conf.toml ] || [ -f conf.server.toml ]; then
+        db_name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' conf.toml 2>/dev/null | head -n1)
+        [ -n "$db_name" ] || db_name=$(sed -n '/^\[db\]/,/^\[/ s/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' conf.server.toml 2>/dev/null | head -n1)
+        if [ -n "$db_name" ] && [[ ! "$db_name" =~ ^[A-Za-z0-9_]+$ ]]; then
           warn "Unusual database name '$db_name'; leaving [db] name to the rename."
           db_name=""
         fi
-        cp conf.toml "${backup_prefix}.conf.toml" || return 1
-        info "conf.toml backed up to ${backup_prefix}.conf.toml"
+        if [ -f conf.toml ]; then
+          cp conf.toml "${backup_prefix}.conf.toml" || return 1
+          info "conf.toml backed up to ${backup_prefix}.conf.toml"
+        fi
+        if [ -f conf.server.toml ]; then
+          cp conf.server.toml "${backup_prefix}.conf.server.toml" || return 1
+          info "conf.server.toml backed up to ${backup_prefix}.conf.server.toml"
+        fi
       fi
     fi
     # reset git directory
@@ -1144,11 +1194,20 @@ renewal() {
         local base="${d##*/}"
         mv "$d" "${d%/*}/${base//"$pname"/"$new_name"}"
       done
-    # sed pointed [db] name at the new project; restore it so the existing data
-    # (a database named after the old project) stays reachable.
+    # sed pointed [db] name at the new project. Keep the existing database when
+    # a backup preserved it; otherwise sanitize the new name, because the DB
+    # driver only accepts bare identifiers (letters, digits, underscore) and a
+    # pname may contain hyphens.
+    local db_target f
+    db_target="${db_name:-${new_name//-/_}}"
+    for f in conf.toml conf.server.toml assets/conf.toml; do
+      [ -f "$f" ] || continue
+      "${SED_CMD[@]}" '/^\[db\]/,/^\[/ s/^\([[:space:]]*name[[:space:]]*=[[:space:]]*\).*/\1"'"$db_target"'"/' "$f"
+    done
     if [ -n "$db_name" ]; then
-      "${SED_CMD[@]}" '/^\[db\]/,/^\[/ s/^\([[:space:]]*name[[:space:]]*=[[:space:]]*\).*/\1"'"$db_name"'"/' conf.toml
-      info "conf.toml [db] name kept as '$db_name'"
+      info "conf.toml/conf.server.toml [db] name kept as '$db_name'"
+    else
+      info "conf.toml/conf.server.toml [db] name set to '$db_target' (bare identifier)"
     fi
     # initialize git repository
     git init || return 1
@@ -1484,11 +1543,17 @@ fetch_remote_conf() {
 
 # Derive the reverse-proxy upstream and the client body limit from conf.toml so
 # they cannot drift from the backend config. Environment variables win, and the
-# remote conf.toml is preferred over the local one when it is available.
+# remote conf.toml is preferred over the local server/dev config when available.
 resolve_webconf_vars() {
   local port bl src
   src="$tmp_dir/remote-conf.toml"
-  [ -n "$tmp_dir" ] && [ -f "$src" ] || src="conf.toml"
+  if [ -z "$tmp_dir" ] || [ ! -f "$src" ]; then
+    if [ -f conf.server.toml ]; then
+      src="conf.server.toml"
+    else
+      src="conf.toml"
+    fi
+  fi
   if [ -n "${WEB_API_ADDR:-}" ]; then
     web_api_addr="$WEB_API_ADDR"
   else
@@ -1756,11 +1821,11 @@ install_server() {
   # and `sudo install`.
   remote_util "$tmp_dir/$pname.conf" "$d" || return 1
   remote "mv $d/$pname.conf $d/.webconf && chmod 600 $d/.webconf" || return 1
-  remote "bash -s" -- "$d" "$pname" "$bin" "$SUDO" "$remote_systemctl" "$remote_install" \
-    "$remote_nginx" "$remote_caddy" "$remote_mkdir" "$remote_tee" <<'EOF' || return 1
+  remote_bash "$d" "$pname" "$bin" "$SUDO" "$remote_systemctl" "$remote_install" \
+    "$remote_nginx" "$remote_caddy" "$remote_mkdir" <<'EOF' || return 1
     set -e
     D="$1"; P="$2"; BIN="$3"; SUDO="$4"; SYSTEMCTL="$5"; INSTALL="$6"
-    NGINX="$7"; CADDY="$8"; MKDIR="$9"; TEE="${10}"
+    NGINX="$7"; CADDY="$8"; MKDIR="$9"
     SRC="$D/.webconf"
     PREV="$D/.webconf.prev"
     [ -f "$SRC" ] || { echo "staged config missing: $SRC" >&2; exit 1; }
@@ -1780,42 +1845,57 @@ install_server() {
       rm -f "$PREV"
       [ -f "$DEST" ] && cp "$DEST" "$PREV"
       $SUDO "$INSTALL" -o root -g root -m 0644 "$SRC" "$DEST"
-      if $SUDO "$NGINX" -t >/dev/null 2>&1; then
+      if out=$($SUDO "$NGINX" -t 2>&1); then
         $SUDO "$SYSTEMCTL" reload nginx
       else
         restore "$PREV" "$DEST"
-        if ! $SUDO "$NGINX" -t >/dev/null 2>&1; then
-          echo "nginx config test FAILED and the restored config is invalid too; left it in place for inspection" >&2
+        if ! out2=$($SUDO "$NGINX" -t 2>&1); then
+          echo "nginx config test FAILED for ${P}.conf; ${DEST} was rolled back, so the problem is in another nginx config:" >&2
+          printf '%s\n' "$out2" >&2
           exit 1
         fi
         echo "nginx config test FAILED for ${P}.conf; previous config restored" >&2
+        printf '%s\n' "$out" >&2
         exit 1
       fi
       ;;
     caddy)
       DEST="/etc/caddy/conf.d/${P}.conf"
+      CADDYFILE=/etc/caddy/Caddyfile
+      # The site block only loads through the main Caddyfile's conf.d import.
+      # That file is shared with every other site on the host, and importing the
+      # same directory twice makes all site addresses ambiguous, so this deploy
+      # never edits it: detect any common spelling and report the exact
+      # one-time line to add when the import is missing.
+      if [ ! -r "$CADDYFILE" ]; then
+        echo "cannot read $CADDYFILE; check its permissions" >&2
+        exit 1
+      fi
+      imports=$(grep -Ec '^[[:space:]]*import[[:space:]]+(/etc/caddy/conf\.d/|\.?/?conf\.d/)\*' "$CADDYFILE" || true)
+      if [ "$imports" -eq 0 ]; then
+        echo "$CADDYFILE does not import conf.d; add this line once and redeploy:" >&2
+        echo "    import /etc/caddy/conf.d/*.conf" >&2
+        exit 1
+      fi
+      if [ "$imports" -gt 1 ]; then
+        echo "$CADDYFILE imports conf.d $imports times; every site address becomes ambiguous. Remove the duplicate import line." >&2
+        exit 1
+      fi
       $SUDO "$MKDIR" -p /etc/caddy/conf.d
       rm -f "$PREV"
       [ -f "$DEST" ] && cp "$DEST" "$PREV"
       $SUDO "$INSTALL" -o root -g root -m 0644 "$SRC" "$DEST"
-      # The import line is a one-time edit of the main Caddyfile. Without it the
-      # site block is never loaded, so a failed check is an error, not a warning.
-      if ! grep -qs 'import conf.d/\*\.conf' /etc/caddy/Caddyfile; then
-        if [ ! -r /etc/caddy/Caddyfile ]; then
-          echo "cannot read /etc/caddy/Caddyfile; add 'import conf.d/*.conf' to it once, then redeploy" >&2
-          exit 1
-        fi
-        printf '\nimport conf.d/*.conf\n' | $SUDO "$TEE" -a /etc/caddy/Caddyfile >/dev/null
-      fi
-      if $SUDO "$CADDY" validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+      if out=$($SUDO "$CADDY" validate --config "$CADDYFILE" --adapter caddyfile 2>&1); then
         $SUDO "$SYSTEMCTL" reload caddy
       else
         restore "$PREV" "$DEST"
-        if ! $SUDO "$CADDY" validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
-          echo "caddy validate FAILED and the restored config is invalid too; left it in place for inspection" >&2
+        if ! out2=$($SUDO "$CADDY" validate --config "$CADDYFILE" --adapter caddyfile 2>&1); then
+          echo "caddy validate FAILED for ${P}.conf; ${DEST} was rolled back, so the problem is in the existing Caddyfile or another conf.d file:" >&2
+          printf '%s\n' "$out2" >&2
           exit 1
         fi
         echo "caddy validate FAILED for ${P}.conf; previous config restored" >&2
+        printf '%s\n' "$out" >&2
         exit 1
       fi
       ;;
@@ -2100,11 +2180,11 @@ usage() {
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--skip-build" "Deploy without rebuilding (checks .built-for marker)"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force-service" "Overwrite existing service file (systemctl mode)"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--allow-placeholder-env" "Deploy even if the API base is still localhost/example.com"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "synconf" "Sync config to server [server]"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "synconf" "Sync conf.server.toml to server [server]"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "webconf" "Install/reload nginx or caddy site config [server]"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "server" "Target server (default: ${servers[0]%%|*})"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "copyfile" "Copy config to local (keeps an existing conf.toml)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite conf.toml (wipes jwt secrets)"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "copyfile" "Copy config to local (keeps existing conf.toml/conf.server.toml)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite conf.toml and conf.server.toml (wipes jwt secrets)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "servers" "List available servers/apps (see deploy.conf)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "init" "Init project & install dependencies"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "renewal" "Renew project (irreversible)"
