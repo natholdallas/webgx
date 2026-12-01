@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🚀 Web Templates
+# 🚀 webgx
 
 ### Production-Ready Full-Stack Scaffold
 
@@ -19,7 +19,7 @@
 
 ## ✨ Overview
 
-**Web Templates** is a production-ready, full-stack scaffold for modern web development. Kickstart your next project with a complete infrastructure — backend API, dual frontend portals, database, caching, and third-party integrations — all in one place.
+**webgx** is a production-ready, full-stack scaffold for modern web development. Kickstart your next project with a complete infrastructure — backend API, dual frontend portals, database, caching, and third-party integrations — all in one place.
 
 > 🎯 **Configure once, build forever** — skip the boilerplate and focus on what matters.
 
@@ -330,7 +330,7 @@ Creates a GitHub repo (private by default), binds `origin`, and sets upstream �
 ## 📂 Project Structure
 
 ```
-web-templates/
+webgx/
 ├── 📄 main.go                  # Backend entry point
 ├── 📄 conf.toml                # App configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🚀 Web Templates
+# 🚀 webgx
 
 ### 生产就绪的全栈脚手架
 
@@ -19,7 +19,7 @@
 
 ## ✨ 概览
 
-**Web Templates** 是一个面向现代 Web 开发的生产就绪全栈脚手架。它自带完整的基础设施——后端 API、双前端门户、数据库、缓存以及第三方集成——让你能直接开始下一个项目。
+**webgx** 是一个面向现代 Web 开发的生产就绪全栈脚手架。它自带完整的基础设施——后端 API、双前端门户、数据库、缓存以及第三方集成——让你能直接开始下一个项目。
 
 > 🎯 **一次配置，长期迭代** —— 跳过样板代码，专注真正重要的事。
 
@@ -324,7 +324,7 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
 ## 📂 项目结构
 
 ```
-web-templates/
+webgx/
 ├── 📄 main.go                  # Backend entry point
 ├── 📄 conf.toml                # App configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐
