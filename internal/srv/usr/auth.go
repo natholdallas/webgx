@@ -32,7 +32,7 @@ type AuthIn struct {
 // Login godoc
 //
 //	@Summary		User sign in
-//	@Description	Sign in with username and password, returns access and refresh tokens
+//	@Description	Sign in with username and password. The access token is returned in the body, the refresh token is set as an HttpOnly cookie scoped to /usr/api/v1/auth.
 //	@Tags			usrAuth
 //	@ID				usrSignIn
 //	@Accept			json
@@ -40,6 +40,9 @@ type AuthIn struct {
 //	@Param			body	body		AuthIn	true	"Credentials"
 //	@Success		200		{object}	Auth
 //	@Failure		400		{object}	Fail
+//	@Failure		403		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/usr/api/v1/auth/login [post]
 func Login(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[AuthIn](c)
@@ -70,6 +73,9 @@ func Login(c fiber.Ctx) error {
 //	@Produce		json
 //	@Success		200	{object}	Auth
 //	@Failure		401	{object}	Fail
+//	@Failure		403	{object}	Fail
+//	@Failure		429	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/auth/refresh [post]
 func Refresh(c fiber.Ctx) error {
 	token := auth.Usr.RefreshFromCookie(c)
@@ -97,6 +103,8 @@ func Refresh(c fiber.Ctx) error {
 //	@ID				usrLogout
 //	@Produce		json
 //	@Success		200
+//	@Failure		403	{object}	Fail
+//	@Failure		429	{object}	Fail
 //	@Router			/usr/api/v1/auth/logout [post]
 func Logout(c fiber.Ctx) error {
 	if token := auth.Usr.RefreshFromCookie(c); token != "" {
@@ -124,6 +132,9 @@ type GoogleAuthIn struct {
 //	@Param			body	body		GoogleAuthIn	true	"Google OAuth code"
 //	@Success		200		{object}	Auth
 //	@Failure		400		{object}	Fail
+//	@Failure		403		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/usr/api/v1/auth/google [post]
 func SignInGoogle(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[GoogleAuthIn](c)
@@ -169,6 +180,9 @@ func SignInGoogle(c fiber.Ctx) error {
 //	@Param			body	body		oauth.TelegramAuth	true	"Signed Telegram widget payload"
 //	@Success		200		{object}	Auth
 //	@Failure		400		{object}	Fail
+//	@Failure		403		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/usr/api/v1/auth/telegram [post]
 func SignInTelegram(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[oauth.TelegramAuth](c)

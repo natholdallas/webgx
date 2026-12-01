@@ -37,7 +37,7 @@ function statusColor(check: ConfCheck): string {
 </script>
 
 <template>
-  <ComCtl :loading="loading" class="flex flex-col gap-4 p-4 lg:p-6" scroll>
+  <ComCtl :loading="loading" class="flex w-full flex-col gap-4 p-3 lg:p-4" scroll>
     <AppPageHeader icon="mdi-clipboard-check-outline" :title="$t('urls.config')" :description="$t('config.desc')">
       <template #actions>
         <VChip color="grey" variant="tonal" size="small">{{ $t('config.readonly') }}</VChip>

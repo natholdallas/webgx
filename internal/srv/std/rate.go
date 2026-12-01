@@ -12,7 +12,6 @@ import (
 //	@Description	Get exchange rates by currency code
 //	@Tags			Rate
 //	@ID				findRate
-//	@Accept			json
 //	@Produce		json
 //	@Param			code	path		string	true	"Currency code"
 //	@Success		200		{object}	map[string]float64

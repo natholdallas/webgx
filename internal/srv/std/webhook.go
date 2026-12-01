@@ -8,6 +8,17 @@ import (
 	"webgx/internal/srv/internal"
 )
 
+// WechatWebhook godoc
+//
+//	@Summary		WeChat Pay notification webhook
+//	@Description	Verify the WeChat Pay signature and acknowledge a transaction notification. Not intended for client SDK use.
+//	@Tags			Webhook
+//	@ID				webhookWechat
+//	@Produce		json
+//	@Success		204
+//	@Failure		400	{object}	Fail
+//	@Router			/api/v1/webhook/wechat [post]
+//
 // WechatWebhook receives WeChat Pay transaction notifications. The body is
 // never logged: it carries payer identifiers and payment amounts.
 func WechatWebhook(c fiber.Ctx) error {

@@ -34,6 +34,9 @@ type AuthIn struct {
 //	@Param			body	body		AuthIn	true	"Credentials"
 //	@Success		200		{object}	Auth
 //	@Failure		400		{object}	Fail
+//	@Failure		403		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/auth/login [post]
 func Login(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[AuthIn](c)
@@ -64,6 +67,9 @@ func Login(c fiber.Ctx) error {
 //	@Produce		json
 //	@Success		200	{object}	Auth
 //	@Failure		401	{object}	Fail
+//	@Failure		403	{object}	Fail
+//	@Failure		429	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/adm/api/v1/auth/refresh [post]
 func Refresh(c fiber.Ctx) error {
 	token := auth.Adm.RefreshFromCookie(c)
@@ -91,6 +97,8 @@ func Refresh(c fiber.Ctx) error {
 //	@ID				admLogout
 //	@Produce		json
 //	@Success		200
+//	@Failure		403	{object}	Fail
+//	@Failure		429	{object}	Fail
 //	@Router			/adm/api/v1/auth/logout [post]
 func Logout(c fiber.Ctx) error {
 	if token := auth.Adm.RefreshFromCookie(c); token != "" {

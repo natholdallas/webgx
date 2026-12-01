@@ -20,7 +20,7 @@ import (
 type UserQueries struct {
 	orms.Sorter
 	orms.Pagination
-} //	@name	AdmUserQueries
+}
 
 type UsersPage struct {
 	Total   int64     `json:"total"`
@@ -50,15 +50,20 @@ func (s *UserIn) Get() (*db.User, error) {
 
 // ListUser godoc
 //
-//	@Summary	List Users
-//	@Tags		admUser
-//	@ID			admListUsers
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		query	query		UserQueries	false	"Query params"
-//	@Success	200		{object}	UsersPage
-//	@Router		/adm/api/v1/user [get]
+//	@Summary		List Users
+//	@Description	List users with pagination and sorting. Password hashes are never returned.
+//	@Tags			admUser
+//	@ID				admListUsers
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			column	query		string	false	"Sort column, a model field name"
+//	@Param			desc	query		bool	false	"Sort descending"
+//	@Param			page	query		int		false	"Page number, starting at 1"
+//	@Param			size	query		int		false	"Page size, 1-100 (default 20)"
+//	@Success		200		{object}	UsersPage
+//	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Router			/adm/api/v1/user [get]
 func ListUser(c fiber.Ctx) error {
 	q, err := fext.QueryParser[UserQueries](c)
 	if err != nil {
@@ -72,15 +77,18 @@ func ListUser(c fiber.Ctx) error {
 
 // FindUser godoc
 //
-//	@Summary	Find User by ID
-//	@Tags		admUser
-//	@ID			admFindUser
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id	path		int	true	"User ID"
-//	@Success	200	{object}	User
-//	@Router		/adm/api/v1/user/{id} [get]
+//	@Summary		Find User by ID
+//	@Description	Find one user by ID. Password hashes are never returned.
+//	@Tags			admUser
+//	@ID				admFindUser
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id	path		int	true	"User ID"
+//	@Success		200	{object}	User
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Router			/adm/api/v1/user/{id} [get]
 func FindUser(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -95,16 +103,20 @@ func FindUser(c fiber.Ctx) error {
 
 // CreateUser godoc
 //
-//	@Summary	Create User
-//	@Tags		admUser
-//	@ID			admCreateUser
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		body	body		UserIn	true	"User object"
-//	@Success	200		{object}	db.User
-//	@Failure	400		{object}	Fail
-//	@Router		/adm/api/v1/user [post]
+//	@Summary		Create User
+//	@Description	Create a user. Returns an empty 200; the username must be unique.
+//	@Tags			admUser
+//	@ID				admCreateUser
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	UserIn	true	"User object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/user [post]
 func CreateUser(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[UserIn](c)
 	if err != nil {
@@ -125,17 +137,21 @@ func CreateUser(c fiber.Ctx) error {
 
 // UpdateUser godoc
 //
-//	@Summary	Update User
-//	@Tags		admUser
-//	@ID			admUpdateUser
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id		path	int				true	"User ID"
-//	@Param		body	body	UserUpdateIn	true	"User object"
-//	@Success	200
-//	@Failure	400	{object}	Fail
-//	@Router		/adm/api/v1/user/{id} [put]
+//	@Summary		Update User
+//	@Description	Rename a user. Returns an empty 200; the username must be unique.
+//	@Tags			admUser
+//	@ID				admUpdateUser
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id		path	int				true	"User ID"
+//	@Param			body	body	UserUpdateIn	true	"User object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/user/{id} [put]
 func UpdateUser(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -156,15 +172,19 @@ func UpdateUser(c fiber.Ctx) error {
 
 // RemoveUser godoc
 //
-//	@Summary	Remove User
-//	@Tags		admUser
-//	@ID			admDeleteUser
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id	path	int	true	"User ID"
-//	@Success	200
-//	@Router		/adm/api/v1/user/{id} [delete]
+//	@Summary		Remove User
+//	@Description	Delete a user, the media rows it owns, and every refresh token issued to it.
+//	@Tags			admUser
+//	@ID				admDeleteUser
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id	path	int	true	"User ID"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/user/{id} [delete]
 func RemoveUser(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -205,7 +225,7 @@ func RemoveUser(c fiber.Ctx) error {
 
 type ResetUserPasswordOut struct {
 	Password string `json:"password"`
-} //	@name	AdmResetUserPassword
+} //	@name	AdmResetUserPasswordOut
 
 // ResetUserPassword godoc
 //
@@ -220,6 +240,8 @@ type ResetUserPasswordOut struct {
 //	@Param			body	body		TargetPasswordIn	true	"Password object (empty password = random)"
 //	@Success		200		{object}	ResetUserPasswordOut
 //	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/user/{id}/reset-password [post]
 func ResetUserPassword(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)

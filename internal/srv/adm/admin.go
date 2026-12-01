@@ -20,7 +20,7 @@ import (
 type AdminQueries struct {
 	orms.Sorter
 	orms.Pagination
-} //	@name	AdmAdminQueries
+}
 
 type AdminsPage struct {
 	Total   int64      `json:"total"`
@@ -30,15 +30,20 @@ type AdminsPage struct {
 
 // ListAdmin godoc
 //
-//	@Summary	List Admins
-//	@Tags		admAdmin
-//	@ID			admListAdmins
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		query	query		AdminQueries	false	"Query params"
-//	@Success	200		{object}	AdminsPage
-//	@Router		/adm/api/v1/admin [get]
+//	@Summary		List Admins
+//	@Description	List administrators with pagination and sorting. Password hashes are never returned.
+//	@Tags			admAdmin
+//	@ID				admListAdmins
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			column	query		string	false	"Sort column, a model field name"
+//	@Param			desc	query		bool	false	"Sort descending"
+//	@Param			page	query		int		false	"Page number, starting at 1"
+//	@Param			size	query		int		false	"Page size, 1-100 (default 20)"
+//	@Success		200		{object}	AdminsPage
+//	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Router			/adm/api/v1/admin [get]
 func ListAdmin(c fiber.Ctx) error {
 	q, err := fext.QueryParser[AdminQueries](c)
 	if err != nil {
@@ -52,15 +57,18 @@ func ListAdmin(c fiber.Ctx) error {
 
 // FindAdmin godoc
 //
-//	@Summary	Find Admin by ID
-//	@Tags		admAdmin
-//	@ID			admFindAdmin
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id	path		int	true	"Admin ID"
-//	@Success	200	{object}	db.Admin
-//	@Router		/adm/api/v1/admin/{id} [get]
+//	@Summary		Find Admin by ID
+//	@Description	Find one administrator by ID. Password hashes are never returned.
+//	@Tags			admAdmin
+//	@ID				admFindAdmin
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id	path		int	true	"Admin ID"
+//	@Success		200	{object}	db.Admin
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Router			/adm/api/v1/admin/{id} [get]
 func FindAdmin(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -95,16 +103,20 @@ func (s *AdminIn) Get() (*db.Admin, error) {
 
 // CreateAdmin godoc
 //
-//	@Summary	Create Admin
-//	@Tags		admAdmin
-//	@ID			admCreateAdmin
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		body	body		AdminIn	true	"Admin object"
-//	@Success	200		{object}	db.Admin
-//	@Failure	400		{object}	Fail
-//	@Router		/adm/api/v1/admin [post]
+//	@Summary		Create Admin
+//	@Description	Create an administrator. Returns an empty 200; the username must be unique.
+//	@Tags			admAdmin
+//	@ID				admCreateAdmin
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	AdminIn	true	"Admin object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/admin [post]
 func CreateAdmin(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[AdminIn](c)
 	if err != nil {
@@ -125,17 +137,21 @@ func CreateAdmin(c fiber.Ctx) error {
 
 // UpdateAdmin godoc
 //
-//	@Summary	Update Admin
-//	@Tags		admAdmin
-//	@ID			admUpdateAdmin
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id		path	int				true	"Admin ID"
-//	@Param		body	body	AdminUpdateIn	true	"Admin object"
-//	@Success	200
-//	@Failure	400	{object}	Fail
-//	@Router		/adm/api/v1/admin/{id} [put]
+//	@Summary		Update Admin
+//	@Description	Rename an administrator. Returns an empty 200; the username must be unique.
+//	@Tags			admAdmin
+//	@ID				admUpdateAdmin
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id		path	int				true	"Admin ID"
+//	@Param			body	body	AdminUpdateIn	true	"Admin object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/admin/{id} [put]
 func UpdateAdmin(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -156,15 +172,19 @@ func UpdateAdmin(c fiber.Ctx) error {
 
 // RemoveAdmin godoc
 //
-//	@Summary	Remove Admin
-//	@Tags		admAdmin
-//	@ID			admDeleteAdmin
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id	path	int	true	"Admin ID"
-//	@Success	200
-//	@Router		/adm/api/v1/admin/{id} [delete]
+//	@Summary		Remove Admin
+//	@Description	Delete an administrator, its avatar file, and every refresh token issued to it.
+//	@Tags			admAdmin
+//	@ID				admDeleteAdmin
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id	path	int	true	"Admin ID"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/admin/{id} [delete]
 func RemoveAdmin(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {
@@ -199,7 +219,7 @@ type TargetPasswordIn struct {
 
 type ResetAdminPasswordOut struct {
 	Password string `json:"password"`
-} //	@name	AdmResetAdminPassword
+} //	@name	AdmResetAdminPasswordOut
 
 // ResetAdminPassword godoc
 //
@@ -214,6 +234,8 @@ type ResetAdminPasswordOut struct {
 //	@Param			body	body		TargetPasswordIn	true	"Password object (empty password = random)"
 //	@Success		200		{object}	ResetAdminPasswordOut
 //	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/admin/{id}/reset-password [post]
 func ResetAdminPassword(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)

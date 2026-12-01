@@ -50,6 +50,8 @@ export default {
 
   'locale.en.us': 'English',
   'locale.zh.cn': 'Simplified Chinese',
+  'locale.zh.tw': 'Traditional Chinese',
+  'locale.ja.jp': 'Japanese',
 
   'urls.index': 'Dashboard',
   'urls.admin': 'Admin',
@@ -126,9 +128,6 @@ export default {
   'media.kind.file': 'File',
   'upload': 'Upload',
   'open': 'Open',
-  'err.invalid.media': 'Invalid media file',
-  'err.upload.failed': 'Upload failed',
-  'err.network': 'Network unavailable, please retry',
 
   'dashboard.title': 'Dashboard',
   'dashboard.desc': 'Platform activity at a glance',

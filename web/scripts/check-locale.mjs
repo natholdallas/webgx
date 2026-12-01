@@ -16,7 +16,7 @@
  *   6. reports TEXT passed where Vuetify 4 expects a TRANSLATION KEY
  *      (`:no-data-text="$t('no.data')"`): Vuetify resolves those props through
  *      the app's vue-i18n instance, so the translated value becomes the key and
- *      logs `Not found '暂无数据' key in 'zh' locale messages`.
+ *      logs `Not found 'no.data' key in 'zh' locale messages`.
  *
  * Only the app's OWN keys are inspected: locale files spread the shared base
  * dict from @natholdallas/i18n (the submodule), which is out of scope here.
@@ -387,6 +387,15 @@ for (const app of apps) {
     }
   } else if (deleteUnused) {
     console.log('  (no unused keys to delete)')
+  }
+
+  // App keys that repeat a shared base key silently override the base
+  // translation, which makes one wording drift per app.
+  const shadowed = allKeys.filter((k) => (baseDict[refLang] ?? []).includes(k))
+  if (shadowed.length) {
+    problems++
+    console.log(`  [shadowed] ${shadowed.length} key(s) override a shared base key:`)
+    for (const k of shadowed) console.log(`    - '${k}'`)
   }
 
   // Keys the source references/implies but a language lacks. Shared base keys

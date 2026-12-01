@@ -5,7 +5,7 @@ definePageMeta({
   name: 'index',
 })
 
-const { loading, data, send } = useRequest(api.admin.getStats, {
+const { loading, data, send } = useRequest(api.stat.get, {
   initialData: inst(Stats),
 })
 
@@ -18,8 +18,7 @@ const quickLinks = [
 </script>
 
 <template>
-  <ComCtl :loading="loading" class="p-4 lg:p-6" scroll>
-    <div class="mx-auto flex max-w-5xl flex-col gap-6">
+  <ComCtl :loading="loading" class="flex w-full flex-col gap-6 p-3 lg:p-4 scroll">
       <AppPageHeader icon="mdi-view-dashboard" :title="$t('dashboard.title')" :description="$t('dashboard.desc')">
         <template #actions>
           <VChip color="success" variant="tonal" prepend-icon="mdi-circle">{{ $t('dashboard.live') }}</VChip>
@@ -56,6 +55,5 @@ const quickLinks = [
           </NuxtLink>
         </div>
       </div>
-    </div>
   </ComCtl>
 </template>

@@ -15,8 +15,8 @@ const { loading: signing, send: signIn } = useRequest(() => api.auth.signIn(mode
 </script>
 
 <template>
-  <ComCtl class="flex size-full items-center justify-center p-4" :loading="signing">
-    <VCard border rounded="lg" class="w-full max-w-[26rem] overflow-hidden" elevation="12">
+  <ComCtl class="w-full" :loading="signing">
+    <VCard border rounded="lg" class="mx-auto w-full max-w-md overflow-hidden">
       <div class="h-1 bg-gradient-to-r from-primary to-secondary" />
       <VCardText class="flex flex-col gap-6 p-6 sm:p-8">
         <div class="flex justify-center"><AppBrand /></div>

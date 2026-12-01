@@ -15,6 +15,8 @@ export default {
   'locale.desc': 'Choose your preferred language',
   'locale.en.us': 'English',
   'locale.zh.cn': 'Chinese',
+  'locale.zh.tw': 'Traditional Chinese',
+  'locale.ja.jp': 'Japanese',
 
   'settings': 'Settings',
   'settings.desc': 'Manage your account, security and preferences',
@@ -56,10 +58,6 @@ export default {
   'oauth.disabled': 'No third-party login configured',
   'oauth.failed': 'Authorization failed, please try again',
   'sign.in.telegram': 'Continue with Telegram',
-  'err.oauth.failed': 'OAuth failed',
-  'err.invalid.media': 'Invalid media file',
-  'err.upload.failed': 'Upload failed',
-  'err.network': 'Network unavailable, please retry',
 
   'urls.index': 'Home',
   'urls.settings': 'Settings',
@@ -80,6 +78,4 @@ export default {
   'avatar.invalid.type': 'Please choose a JPG, PNG or WebP image',
   'avatar.invalid.size': 'Image must be smaller than 10 MB',
   'avatar.invalid.dimensions': 'Image must be at most 4096×4096',
-  'err.media.in.use': 'This file is used as an avatar and cannot be removed',
-  'err.too.many.requests': 'Too many requests, please try again later',
 }

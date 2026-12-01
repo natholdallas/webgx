@@ -6,11 +6,15 @@ const conf = useConfStore()
 const { t } = useI18n()
 
 const drawer = ref(mdAndUp.value)
-const rail = ref(false)
+const rail = computed({
+  get: () => conf.isSidebarRail,
+  set: (v) => {
+    conf.isSidebarRail = v
+  },
+})
 
 watch(mdAndUp, (v) => {
   drawer.value = v
-  if (v) rail.value = false
 })
 watch(
   () => route.fullPath,
@@ -88,7 +92,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 </script>
 
 <template>
-  <VApp class="fixed size-full overflow-hidden" :theme="conf.theme">
+  <VApp class="fixed inset-0 h-dvh w-full overflow-hidden" :theme="conf.theme">
     <VAppBar flat height="64" color="surface" class="border-b border-on-surface/10">
       <template #prepend>
         <VAppBarNavIcon @click="toggleNav" />
@@ -133,6 +137,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       width="264"
       rail-width="76"
       color="surface"
+      :border="false"
       class="border-e border-on-surface/10"
     >
       <div class="flex h-full flex-col">
@@ -180,7 +185,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       </div>
     </VNavigationDrawer>
 
-    <VMain class="size-full" name="main"><slot /></VMain>
+    <VMain class="size-full"><slot /></VMain>
 
     <AppModal
       v-model="signOutOpen"

@@ -15,14 +15,16 @@ import (
 
 // FindProfile godoc
 //
-//	@Summary	Current admin profile
-//	@Tags		admProfile
-//	@ID			admFindProfile
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Success	200	{object}	db.Admin
-//	@Router		/adm/api/v1/profile/me [get]
+//	@Summary		Current admin profile
+//	@Description	Return the signed-in administrator's profile.
+//	@Tags			admProfile
+//	@ID				admFindProfile
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Success		200	{object}	db.Admin
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Router			/adm/api/v1/profile/me [get]
 func FindProfile(c fiber.Ctx) error {
 	claims := jwt.Claims(c)
 	v, err := orms.First[db.Admin](db.Tx, claims.ID)
@@ -38,15 +40,20 @@ type ProfileIn struct {
 
 // UpdateProfile godoc
 //
-//	@Summary	Update current admin profile
-//	@Tags		admProfile
-//	@ID			admUpdateProfile
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		body	body	ProfileIn	true	"Profile object"
-//	@Success	200
-//	@Router		/adm/api/v1/profile/me [put]
+//	@Summary		Update current admin profile
+//	@Description	Rename the signed-in administrator. Returns an empty 200.
+//	@Tags			admProfile
+//	@ID				admUpdateProfile
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	ProfileIn	true	"Profile object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/profile/me [put]
 func UpdateProfile(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[ProfileIn](c)
 	if err != nil {
@@ -71,16 +78,19 @@ type ResetPasswordIn struct {
 
 // ResetPassword godoc
 //
-//	@Summary	Reset current admin password
-//	@Tags		admProfile
-//	@ID			admResetPassword
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		body	body	ResetPasswordIn	true	"Password object"
-//	@Success	200
-//	@Failure	400	{object}	Fail
-//	@Router		/adm/api/v1/profile/password [put]
+//	@Summary		Reset current admin password
+//	@Description	Change the signed-in administrator's password and revoke every refresh token.
+//	@Tags			admProfile
+//	@ID				admResetPassword
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	ResetPasswordIn	true	"Password object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/profile/password [put]
 func ResetPassword(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[ResetPasswordIn](c)
 	if err != nil {
@@ -116,7 +126,7 @@ func findAdmin(id uint) (db.Admin, error) {
 // UploadAvatar godoc
 //
 //	@Summary		Upload current admin avatar
-//	@Description	Store a cropped avatar image (jpg/png/webp, max 4096x4096) and replace the previous one
+//	@Description	Store a cropped avatar for the signed-in administrator (jpg/png/webp, max 4096x4096) and replace the previous one.
 //	@Tags			admProfile
 //	@ID				admUploadAvatar
 //	@Accept			multipart/form-data
@@ -125,6 +135,10 @@ func findAdmin(id uint) (db.Admin, error) {
 //	@Param			file	formData	file	true	"Avatar image"
 //	@Success		200		{object}	db.Admin
 //	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Failure		404		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/profile/avatar [post]
 func UploadAvatar(c fiber.Ctx) error {
 	claims := jwt.Claims(c)
@@ -166,14 +180,15 @@ func UploadAvatar(c fiber.Ctx) error {
 // DeleteAvatar godoc
 //
 //	@Summary		Remove current admin avatar
-//	@Description	Clear the avatar and delete its media file
+//	@Description	Delete the signed-in administrator's avatar and its media file.
 //	@Tags			admProfile
 //	@ID				admDeleteAvatar
-//	@Accept			json
 //	@Produce		json
 //	@Security		ApiKeyAuth
 //	@Success		200	{object}	db.Admin
-//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/adm/api/v1/profile/avatar [delete]
 func DeleteAvatar(c fiber.Ctx) error {
 	claims := jwt.Claims(c)

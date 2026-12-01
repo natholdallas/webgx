@@ -33,7 +33,7 @@ const headers = computed(() => [
 </script>
 
 <template>
-  <ComCtl :loading="[loading, syncing]" class="flex flex-col gap-4 p-4 lg:p-6">
+  <ComCtl :loading="[loading, syncing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
     <AppPageHeader icon="mdi-currency-usd" :title="$t('urls.rate')" :description="$t('rate.desc')" :count="data.total">
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-sync" class="text-none" :loading="syncing" :disabled="!data.enabled" @click="sync">
@@ -57,6 +57,8 @@ const headers = computed(() => [
         :loading="loading"
         no-data-text="no.data"
         class="adm-table"
+        height="100%"
+        fixed-header
         density="comfortable"
         hover
         @update:options="({ sortBy }) => vtables.sort(queries, sortBy)"

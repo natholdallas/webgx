@@ -46,23 +46,6 @@ export default defineNuxtConfig({
 
   // Deep-merged over the shared module's `moduleDependencies` defaults.
   vuetify: {
-    moduleOptions: {
-      // `vuetify-nuxt-module` injects this order into <head> before any app
-      // stylesheet, so `assets/styles/css/vuetify.css` cannot establish it:
-      // a later `@layer` statement can only append. Keeping Tailwind's layers
-      // here is what makes preflight (tailwind-reset) lose to Vuetify's
-      // component rules (padding, heights) and Tailwind utilities win after.
-      cascadeLayers: [
-        'tailwind-theme',
-        'tailwind-reset',
-        'vuetify-core',
-        'vuetify-components',
-        'vuetify-overrides',
-        'vuetify-utilities',
-        'tailwind-utilities',
-        'vuetify-final',
-      ],
-    },
     vuetifyOptions: {
       theme: {
         defaultTheme: 'system',
@@ -132,6 +115,17 @@ export default defineNuxtConfig({
   app: {
     rootAttrs: { id: 'root' },
     head: {
+      // CSS layer order is fixed by the first `@layer` statement in document
+      // order, and Vuetify emits its own statements first. This critical inline
+      // style is rendered before any stylesheet, so preflight (tailwind-reset)
+      // loses to Vuetify component rules and Tailwind utilities win after.
+      style: [
+        {
+          tagPriority: 'critical',
+          innerHTML:
+            '@layer tailwind-theme, tailwind-reset, vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, tailwind-utilities, vuetify-final;',
+        },
+      ],
       meta: [
         {
           name: 'viewport',
@@ -155,6 +149,18 @@ export default defineNuxtConfig({
         language: 'zh-CN',
         name: 'Chinese',
         file: { path: 'zh_cn.ts', cache: true },
+      },
+      {
+        code: 'zh-TW',
+        language: 'zh-TW',
+        name: 'Traditional Chinese',
+        file: { path: 'zh_tw.ts', cache: true },
+      },
+      {
+        code: 'ja-JP',
+        language: 'ja-JP',
+        name: 'Japanese',
+        file: { path: 'ja_jp.ts', cache: true },
       },
     ],
     defaultLocale: 'en-US',

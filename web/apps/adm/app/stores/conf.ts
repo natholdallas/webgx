@@ -2,7 +2,7 @@ import { useLocalStorage } from '@vueuse/core'
 
 export type ThemeMode = 'system' | 'dark' | 'light'
 
-type Conf = { theme: ThemeMode }
+type Conf = { theme: ThemeMode; isSidebarRail: boolean }
 
 function isSystemDark() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -13,7 +13,7 @@ function resolveTheme(theme: ThemeMode): Exclude<ThemeMode, 'system'> {
 }
 
 export const useConfStore = defineStore('conf', () => {
-  const conf = useLocalStorage<Conf>('conf', { theme: 'system' }, { mergeDefaults: true })
+  const conf = useLocalStorage<Conf>('conf', { theme: 'system', isSidebarRail: false }, { mergeDefaults: true })
 
   function $switchTheme() {
     conf.value.theme = resolveTheme(conf.value.theme) === 'dark' ? 'light' : 'dark'

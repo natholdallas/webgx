@@ -1,6 +1,7 @@
-/* Layer order is declared in `nuxt.config.ts` via
-   `vuetify.moduleOptions.cascadeLayers` (the module injects it before any app
-   stylesheet, so a statement here could only append new layers). */
+/* Layer order is declared by the critical inline style in `nuxt.config.ts`
+   (`app.head.style`): it must be the first `@layer` statement in the document,
+   before Vuetify's own statements, or preflight lands after Vuetify and resets
+   its padding/margins. */
 @layer tailwind-theme;
 @layer tailwind-reset;
 

@@ -60,8 +60,7 @@ const localeOptions = Object.values(Locale).map((l) => ({
 </script>
 
 <template>
-  <ComCtl :loading="finding" class="p-4 lg:p-6" scroll>
-    <div class="mx-auto flex max-w-6xl flex-col gap-6">
+  <ComCtl :loading="finding" class="flex w-full flex-col gap-6 p-3 lg:p-4 scroll">
       <AppPageHeader icon="mdi-cog" :title="$t('urls.settings')" :description="$t('settings.desc')" />
 
       <div class="grid gap-6 lg:grid-cols-2">
@@ -142,7 +141,6 @@ const localeOptions = Object.values(Locale).map((l) => ({
           </VCardText>
         </VCard>
       </div>
-    </div>
 
     <AppModal v-model="editOpen" :title="$t('settings.profile')" :description="$t('settings.profile.desc')" icon="mdi-account-edit" no-footer>
       <FormProfile v-model="profileForm" :loading="updatingProfile" :submit-text="$t('update')" @submit="sendProfile" />

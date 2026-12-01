@@ -19,10 +19,10 @@ const model = defineModel<AuthIn>({ required: true })
       v-model="model.username"
       autocomplete="username"
       :counter="100"
+      maxlength="100"
+      persistent-counter
+      :clearable="false"
       :label="$t('user.username')"
-      variant="outlined"
-      density="comfortable"
-      hide-details="auto"
     />
     <AppPasswordField v-model="model.password" autocomplete="current-password" :label="$t('user.password')" />
   </AppForm>

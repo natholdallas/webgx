@@ -107,10 +107,10 @@ func configChecks() []ConfCheck {
 //	@Description	Reports every optional feature and the configuration keys it is missing
 //	@Tags			admConfig
 //	@ID				admGetConfigStatus
-//	@Accept			json
 //	@Produce		json
 //	@Security		ApiKeyAuth
 //	@Success		200	{object}	ConfStatus
+//	@Failure		401	{object}	Fail
 //	@Router			/adm/api/v1/config/status [get]
 func GetConfigStatus(c fiber.Ctx) error {
 	return c.JSON(ConfStatus{Checks: configChecks()})

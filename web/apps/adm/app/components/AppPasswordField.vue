@@ -20,8 +20,6 @@ const show = ref(false)
     :clearable="false"
     maxlength="72"
     :append-inner-icon="show ? 'mdi-eye-off' : 'mdi-eye'"
-    variant="outlined"
-    density="comfortable"
     hide-details="auto"
     @click:append-inner="show = !show"
   />

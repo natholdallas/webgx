@@ -13,7 +13,7 @@ const app = useAppStore()
 app.$load()
 const { openExternal } = useOpener()
 
-const { smAndDown } = useVDisplay()
+const { mdAndDown } = useVDisplay()
 const { t } = useI18n()
 const queries = ref({ page: 1, size: 20, column: 'created_at', desc: true })
 
@@ -105,7 +105,7 @@ function formatTime(v?: string): string {
 }
 
 const headers = computed(() => {
-  const hidden = smAndDown.value ? ['id', 'created_at'] : []
+  const hidden = mdAndDown.value ? ['id', 'created_at'] : []
   return [
     { title: t('model.id'), key: 'id', sortable: true },
     { title: t('media.preview'), key: 'url', sortable: false },
@@ -124,7 +124,7 @@ function askRemove(item: Media) {
 </script>
 
 <template>
-  <ComCtl :loading="[loading, uploading, removing]" class="flex flex-col gap-4 p-4 lg:p-6">
+  <ComCtl :loading="[loading, uploading, removing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
     <AppPageHeader icon="mdi-image-multiple" :title="$t('urls.media')" :description="$t('media.desc')" :count="data.total">
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-upload" class="text-none" @click="fileInput?.click()">
@@ -145,6 +145,8 @@ function askRemove(item: Media) {
         :loading="loading || removing"
         no-data-text="no.data"
         class="adm-table"
+        height="100%"
+        fixed-header
         density="comfortable"
         hover
         @update:options="({ sortBy }) => vtables.sort(queries, sortBy)"

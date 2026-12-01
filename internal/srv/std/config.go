@@ -36,7 +36,6 @@ type TelegramOauth struct {
 //	@Description	Public app configuration: media base URL and enabled OAuth providers
 //	@Tags			Config
 //	@ID				findConfig
-//	@Accept			json
 //	@Produce		json
 //	@Success		200	{object}	Config
 //	@Router			/api/v1/config [get]

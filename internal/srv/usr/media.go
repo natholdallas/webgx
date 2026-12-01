@@ -15,7 +15,7 @@ import (
 type MediaQueries struct {
 	orms.Sorter
 	orms.Pagination
-} //	@name	UsrMediaQueries
+}
 
 type MediaPage struct {
 	Total   int64      `json:"total"`
@@ -25,15 +25,20 @@ type MediaPage struct {
 
 // ListMedia godoc
 //
-//	@Summary	List my media files
-//	@Tags		usrMedia
-//	@ID			usrListMedia
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		query	query		MediaQueries	false	"Query params"
-//	@Success	200		{object}	MediaPage
-//	@Router		/usr/api/v1/media [get]
+//	@Summary		List my media files
+//	@Description	List the signed-in user's media with pagination and sorting.
+//	@Tags			usrMedia
+//	@ID				usrListMedia
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			column	query		string	false	"Sort column, a model field name"
+//	@Param			desc	query		bool	false	"Sort descending"
+//	@Param			page	query		int		false	"Page number, starting at 1"
+//	@Param			size	query		int		false	"Page size, 1-100 (default 20)"
+//	@Success		200		{object}	MediaPage
+//	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Router			/usr/api/v1/media [get]
 func ListMedia(c fiber.Ctx) error {
 	q, err := fext.QueryParser[MediaQueries](c)
 	if err != nil {
@@ -49,17 +54,21 @@ func ListMedia(c fiber.Ctx) error {
 
 // UploadMedia godoc
 //
-//	@Summary	Upload a media file
-//	@Tags		usrMedia
-//	@ID			usrUploadMedia
-//	@Accept		multipart/form-data
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		file	formData	file	true	"File to upload"
-//	@Param		kind	formData	string	false	"Media kind: image/video/file (default file)"
-//	@Success	200		{object}	db.Media
-//	@Failure	400		{object}	Fail
-//	@Router		/usr/api/v1/media [post]
+//	@Summary		Upload a media file
+//	@Description	Upload one media file owned by the signed-in user and return the stored row with its public URL.
+//	@Tags			usrMedia
+//	@ID				usrUploadMedia
+//	@Accept			multipart/form-data
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			file	formData	file	true	"File to upload"
+//	@Param			kind	formData	string	false	"Media kind: image/video/file (default file)"
+//	@Success		200		{object}	db.Media
+//	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
+//	@Router			/usr/api/v1/media [post]
 func UploadMedia(c fiber.Ctx) error {
 	file, err := internal.ParseUploadFile(c)
 	if err != nil {
@@ -79,16 +88,21 @@ func UploadMedia(c fiber.Ctx) error {
 
 // RemoveMedia godoc
 //
-//	@Summary	Remove my media file
-//	@Tags		usrMedia
-//	@ID			usrDeleteMedia
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		id	path	int	true	"Media ID"
-//	@Success	200
-//	@Failure	400	{object}	Fail
-//	@Router		/usr/api/v1/media/{id} [delete]
+//	@Summary		Remove my media file
+//	@Description	Delete one of the signed-in user's media files. Fails with 403 when another user owns it and 409 when it is in use.
+//	@Tags			usrMedia
+//	@ID				usrDeleteMedia
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			id	path	int	true	"Media ID"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		403	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/usr/api/v1/media/{id} [delete]
 func RemoveMedia(c fiber.Ctx) error {
 	id, err := internal.ParseID(c)
 	if err != nil {

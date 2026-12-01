@@ -65,6 +65,18 @@ export default defineNuxtConfig({
         name: 'Chinese',
         file: { path: 'zh_cn.ts', cache: true },
       },
+      {
+        code: 'zh-TW',
+        language: 'zh-TW',
+        name: 'Traditional Chinese',
+        file: { path: 'zh_tw.ts', cache: true },
+      },
+      {
+        code: 'ja-JP',
+        language: 'ja-JP',
+        name: 'Japanese',
+        file: { path: 'ja_jp.ts', cache: true },
+      },
     ],
     defaultLocale: 'en-US',
     skipSettingLocaleOnNavigate: false,

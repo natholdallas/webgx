@@ -9,7 +9,7 @@ definePageMeta({
 const app = useAppStore()
 app.$load()
 
-const { smAndDown } = useVDisplay()
+const { mdAndDown } = useVDisplay()
 const { t } = useI18n()
 const queries = ref({ page: 1, size: 20, column: 'id', desc: true })
 
@@ -70,7 +70,7 @@ const headers = computed(() =>
     { title: t('user.username'), key: 'username', sortable: true },
     { title: t('user.avatar'), key: 'avatar', sortable: false },
     { key: 'actions', sortable: false, align: 'end' as const },
-  ].filter((h) => !(smAndDown.value && h.key === 'id')),
+  ].filter((h) => !(mdAndDown.value && h.key === 'id')),
 )
 
 function edit(item: User) {
@@ -88,7 +88,7 @@ function askRemove(item: User) {
 </script>
 
 <template>
-  <ComCtl :loading="[loading, resetting]" class="flex flex-col gap-4 p-4 lg:p-6">
+  <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
     <AppPageHeader icon="mdi-account-group" :title="$t('urls.user')" :description="$t('user.desc')" :count="data.total">
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-plus" class="text-none" @click="sc = true">{{ $t('create') }}</VBtn>
@@ -106,6 +106,8 @@ function askRemove(item: User) {
         :loading="loading || removing"
         no-data-text="no.data"
         class="adm-table"
+        height="100%"
+        fixed-header
         density="comfortable"
         hover
         @update:options="({ sortBy }) => vtables.sort(queries, sortBy)"

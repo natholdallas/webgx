@@ -15,14 +15,16 @@ type Stats struct {
 
 // GetStats godoc
 //
-//	@Summary	Get system stats
-//	@Tags		admAdmin
-//	@ID			admGetStats
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Success	200	{object}	Stats
-//	@Router		/adm/api/v1/stat [get]
+//	@Summary		Get system stats
+//	@Description	Return administrator and user counts for the dashboard.
+//	@Tags			admStat
+//	@ID				admGetStats
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Success		200	{object}	Stats
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/adm/api/v1/stat [get]
 func GetStats(c fiber.Ctx) error {
 	var s Stats
 	if err := db.Tx.Model(&db.Admin{}).Count(&s.Admins).Error; err != nil {

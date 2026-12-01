@@ -50,6 +50,8 @@ export default {
 
   'locale.en.us': '英语',
   'locale.zh.cn': '简体中文',
+  'locale.zh.tw': '繁体中文',
+  'locale.ja.jp': '日语',
 
   'urls.index': '仪表盘',
   'urls.admin': '管理员账号管理',
@@ -126,9 +128,6 @@ export default {
   'media.kind.file': '文件',
   'upload': '上传',
   'open': '打开',
-  'err.invalid.media': '无效的媒体文件',
-  'err.upload.failed': '上传失败',
-  'err.network': '网络不可用，请重试',
 
   'dashboard.title': '仪表盘',
   'dashboard.desc': '平台概况一览',

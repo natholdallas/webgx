@@ -35,14 +35,16 @@ func findProfile(id string) (Profile, error) {
 
 // FindProfile godoc
 //
-//	@Summary	Current user profile
-//	@Tags		usrProfile
-//	@ID			usrFindProfile
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Success	200	{object}	Profile
-//	@Router		/usr/api/v1/profile/me [get]
+//	@Summary		Current user profile
+//	@Description	Return the signed-in user's profile, including bound third-party identities.
+//	@Tags			usrProfile
+//	@ID				usrFindProfile
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Success		200	{object}	Profile
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Router			/usr/api/v1/profile/me [get]
 func FindProfile(c fiber.Ctx) error {
 	claims := jwt.Claims(c)
 	v, err := findProfile(claims.ID)
@@ -61,16 +63,20 @@ type ProfileIn struct {
 
 // UpdateProfile godoc
 //
-//	@Summary	Update current user profile
-//	@Tags		usrProfile
-//	@ID			usrUpdateProfile
-//	@Accept		json
-//	@Produce	json
-//	@Security	ApiKeyAuth
-//	@Param		body	body	ProfileIn	true	"Profile object"
-//	@Success	200
-//	@Failure	400	{object}	Fail
-//	@Router		/usr/api/v1/profile/me [put]
+//	@Summary		Update current user profile
+//	@Description	Rename the signed-in user. Returns an empty 200.
+//	@Tags			usrProfile
+//	@ID				usrUpdateProfile
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	ProfileIn	true	"Profile object"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		409	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/usr/api/v1/profile/me [put]
 func UpdateProfile(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[ProfileIn](c)
 	if err != nil {
@@ -91,7 +97,7 @@ func UpdateProfile(c fiber.Ctx) error {
 // UploadAvatar godoc
 //
 //	@Summary		Upload current user avatar
-//	@Description	Store a cropped avatar image (jpg/png/webp, max 4096x4096) and replace the previous one
+//	@Description	Store a cropped avatar for the signed-in user (jpg/png/webp, max 4096x4096) and replace the previous one.
 //	@Tags			usrProfile
 //	@ID				usrUploadAvatar
 //	@Accept			multipart/form-data
@@ -100,6 +106,10 @@ func UpdateProfile(c fiber.Ctx) error {
 //	@Param			file	formData	file	true	"Avatar image"
 //	@Success		200		{object}	Profile
 //	@Failure		400		{object}	Fail
+//	@Failure		401		{object}	Fail
+//	@Failure		404		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
 //	@Router			/usr/api/v1/profile/avatar [post]
 func UploadAvatar(c fiber.Ctx) error {
 	claims := jwt.Claims(c)
@@ -141,14 +151,15 @@ func UploadAvatar(c fiber.Ctx) error {
 // DeleteAvatar godoc
 //
 //	@Summary		Remove current user avatar
-//	@Description	Clear the avatar and delete its media file
+//	@Description	Delete the signed-in user's avatar and its media file.
 //	@Tags			usrProfile
 //	@ID				usrDeleteAvatar
-//	@Accept			json
 //	@Produce		json
 //	@Security		ApiKeyAuth
 //	@Success		200	{object}	Profile
-//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/avatar [delete]
 func DeleteAvatar(c fiber.Ctx) error {
 	claims := jwt.Claims(c)
@@ -182,7 +193,7 @@ type ResetPasswordIn struct {
 // ResetPassword godoc
 //
 //	@Summary		Reset current user password
-//	@Description	Reset current user's password
+//	@Description	Change the signed-in user's password and revoke every refresh token.
 //	@Tags			usrProfile
 //	@ID				usrResetPassword
 //	@Accept			json
@@ -191,6 +202,8 @@ type ResetPasswordIn struct {
 //	@Param			body	body	ResetPasswordIn	true	"Password object"
 //	@Success		200
 //	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/password [put]
 func ResetPassword(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[ResetPasswordIn](c)
@@ -231,6 +244,8 @@ func ResetPassword(c fiber.Ctx) error {
 //	@Param			body	body	GoogleAuthIn	true	"Google OAuth code"
 //	@Success		200
 //	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/bind/google [put]
 func BindGoogle(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[GoogleAuthIn](c)
@@ -273,6 +288,8 @@ func BindGoogle(c fiber.Ctx) error {
 //	@Param			body	body	oauth.TelegramAuth	true	"Signed Telegram widget payload"
 //	@Success		200
 //	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/bind/telegram [put]
 func BindTelegram(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[oauth.TelegramAuth](c)
@@ -303,12 +320,13 @@ func BindTelegram(c fiber.Ctx) error {
 //	@Description	Remove the Google or Telegram binding from the current user
 //	@Tags			usrProfile
 //	@ID				usrUnbindPlatform
-//	@Accept			json
 //	@Produce		json
 //	@Security		ApiKeyAuth
 //	@Param			platform	path	string	true	"Platform: google or telegram"
 //	@Success		200
 //	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/bind/{platform} [delete]
 func UnbindPlatform(c fiber.Ctx) error {
 	platform := strings.ToLower(c.Params("platform"))

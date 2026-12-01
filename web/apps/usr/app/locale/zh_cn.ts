@@ -15,6 +15,8 @@ export default {
   'locale.desc': '选择您的首选语言',
   'locale.en.us': '英语',
   'locale.zh.cn': '简中',
+  'locale.zh.tw': '繁体中文',
+  'locale.ja.jp': '日语',
 
   'settings': '设置',
   'settings.desc': '管理您的账号、安全与偏好设置',
@@ -56,10 +58,6 @@ export default {
   'oauth.disabled': '未配置第三方登录',
   'oauth.failed': '授权失败，请重试',
   'sign.in.telegram': '使用 Telegram 登录',
-  'err.oauth.failed': 'OAuth 登录失败',
-  'err.invalid.media': '无效的媒体文件',
-  'err.upload.failed': '上传失败',
-  'err.network': '网络不可用，请重试',
 
   'urls.index': '首页',
   'urls.settings': '设置',
@@ -80,6 +78,4 @@ export default {
   'avatar.invalid.type': '请选择 JPG、PNG 或 WebP 图片',
   'avatar.invalid.size': '图片必须小于 10 MB',
   'avatar.invalid.dimensions': '图片尺寸不能超过 4096×4096',
-  'err.media.in.use': '该文件正在被用作头像，无法删除',
-  'err.too.many.requests': '请求过于频繁，请稍后重试',
 }

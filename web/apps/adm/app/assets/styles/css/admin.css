@@ -33,6 +33,14 @@
   display: none;
 }
 
+/* VDataTable's `height` prop sizes the wrapper, but the table root itself is
+   auto-height, so the wrapper's percentage cannot resolve. The card is the
+   flex item with a definite height; make the table fill it so the wrapper
+   scrolls and the footer stays pinned instead of clipping rows. */
+.v-card > .adm-table {
+  height: 100%;
+}
+
 .adm-table .v-data-table__th {
   font-size: 11px;
   text-transform: uppercase;
@@ -57,4 +65,9 @@
     linear-gradient(rgba(var(--v-theme-on-surface), 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(var(--v-theme-on-surface), 0.035) 1px, transparent 1px);
   background-size: 32px 32px;
+}
+
+/* The flex wrapper owns scrolling; Vuetify's content box must not scroll too. */
+.v-navigation-drawer__content {
+  overflow: hidden;
 }

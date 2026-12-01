@@ -6,7 +6,7 @@ definePageMeta({
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4 lg:p-6">
+  <ComCtl class="flex w-full flex-col gap-4 p-3 lg:p-4">
     <AppPageHeader icon="mdi-database-cog" :title="$t('urls.sysconf')" />
 
     <VCard border rounded="lg" class="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
@@ -17,5 +17,5 @@ definePageMeta({
       <p class="max-w-md text-body-small text-medium-emphasis">{{ $t('sysconf.disabled.desc') }}</p>
       <VChip color="grey" variant="tonal" size="small">{{ $t('disabled') }}</VChip>
     </VCard>
-  </div>
+  </ComCtl>
 </template>

@@ -23,7 +23,7 @@ defineEmits<{
       color="primary"
       size="large"
       block
-      class="mt-1 text-none font-weight-semibold"
+      class="text-none font-weight-semibold"
       :loading="loading"
       :disabled="readonly || submitDisabled"
     >
