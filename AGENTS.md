@@ -67,12 +67,12 @@ web/packages/natholdallas  git submodule: optional shared Nuxt modules
 
 ### Database migration layers
 
-| Flag | Behavior | Data |
-|---|---|---|
-| `--db-migrate` | `db.Migrate()` → `orms.MustAutoMigrate`: add-only, creates tables/columns, alters types/comments. Runs on startup when `db.auto-migrate=true`. | Safe |
-| `--db-sync` | `orms.SyncDB`: add missing columns, **drop extra columns**, **reorder to struct order**. MySQL/MariaDB in place; other drivers rebuild + copy shared columns. | Dropped columns lose data |
-| `--db-reset-table` | `orms.ResetTables`: drop + recreate each registered table from its struct (exact column order). | All data lost |
-| `--db-reset` | `db.Reset()`: drop + recreate the whole database. | All data lost |
+| Flag               | Behavior                                                                                                                                                      | Data                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `--db-migrate`     | `db.Migrate()` → `orms.MustAutoMigrate`: add-only, creates tables/columns, alters types/comments. Runs on startup when `db.auto-migrate=true`.                | Safe                      |
+| `--db-sync`        | `orms.SyncDB`: add missing columns, **drop extra columns**, **reorder to struct order**. MySQL/MariaDB in place; other drivers rebuild + copy shared columns. | Dropped columns lose data |
+| `--db-reset-table` | `orms.ResetTables`: drop + recreate each registered table from its struct (exact column order).                                                               | All data lost             |
+| `--db-reset`       | `db.Reset()`: drop + recreate the whole database.                                                                                                             | All data lost             |
 
 `--db-create` creates the database if missing. `db.Models` in `internal/db/db.go` is the single source of truth; `Migrate`, `SyncDB`, and `ResetTables` all iterate it.
 
@@ -95,18 +95,18 @@ type User struct {
 
 ### `orms` CRUD
 
-| Helper | Purpose |
-|---|---|
+| Helper                                                   | Purpose                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
 | `orms.First[T](tx, conds...)` / `Take` / `Last` / `Find` | Row/list queries; `I*` variants swallow errors and return zero values |
-| `orms.Create[T](tx, v)` | Insert; pass `&v` to get the ID back |
-| `orms.Save[T](tx, v)` | Upsert by PK |
-| `orms.Delete[T](tx, conds...)` | Delete by PK or condition |
-| `orms.UpdateByID[T](tx, id, column, value)` | Update one column |
-| `orms.UpdatesByID[T](tx, id, values)` | Update multiple columns; pass a `map` when clearing/resetting |
-| `orms.QE[T](tx)` | Chain scoped to model T |
-| `orms.Q[T](tx)` / `orms.QM[T, M](tx)` | Chain without a model / map model M onto T |
-| `orms.Transaction(tx, fn)` | Multi-step write |
-| `orms.Count[T]` / `Exists[T]` / `PluckStrings[T]` | Aggregates |
+| `orms.Create[T](tx, v)`                                  | Insert; pass `&v` to get the ID back                                  |
+| `orms.Save[T](tx, v)`                                    | Upsert by PK                                                          |
+| `orms.Delete[T](tx, conds...)`                           | Delete by PK or condition                                             |
+| `orms.UpdateByID[T](tx, id, column, value)`              | Update one column                                                     |
+| `orms.UpdatesByID[T](tx, id, values)`                    | Update multiple columns; pass a `map` when clearing/resetting         |
+| `orms.QE[T](tx)`                                         | Chain scoped to model T                                               |
+| `orms.Q[T](tx)` / `orms.QM[T, M](tx)`                    | Chain without a model / map model M onto T                            |
+| `orms.Transaction(tx, fn)`                               | Multi-step write                                                      |
+| `orms.Count[T]` / `Exists[T]` / `PluckStrings[T]`        | Aggregates                                                            |
 
 - User-facing rows carry `Where("user_id = ?", claims.ID)`; read then verify before mutating (`usr.RemoveMedia`).
 - Passwords: `pwd.Hash` / `pwd.MustHash` / `pwd.Verify` (argon2id only; no plaintext fallback).

@@ -246,19 +246,19 @@ exists, otherwise from a built-in SPA block (`listen 80`, root = `<deploy dir>/<
 
 Two values are **derived, never configured**:
 
-| Derived value | Source | Override |
-| :-- | :-- | :-- |
-| api upstream (`@API_ADDR@`) | `conf.toml` `[app] port` | env `WEB_API_ADDR` |
+| Derived value                        | Source                              | Override              |
+| :----------------------------------- | :---------------------------------- | :-------------------- |
+| api upstream (`@API_ADDR@`)          | `conf.toml` `[app] port`            | env `WEB_API_ADDR`    |
 | API body limit (`@CLIENT_MAX_BODY@`) | `conf.toml` `[app] body-limit` (MB) | env `CLIENT_MAX_BODY` |
 
 When `web_server != none` the remote `conf.toml` is also patched so filling in the domains is
 the only step needed:
 
-| patched key | value |
-| :-- | :-- |
-| `app.nginx` | `true` — the backend stops serving the SPA/media, the web server does |
-| `resources.media-url` | `https://<domain_media>` (inserted if the key is missing); empty → the frontend keeps relative `/media/...` URLs |
-| `[cors] prd` | `http://<site>` and `https://<site>` appended for every **site** domain (`domain_api` / `domain_media` are skipped — no page is ever served from them) |
+| patched key           | value                                                                                                                                                  |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.nginx`           | `true` — the backend stops serving the SPA/media, the web server does                                                                                  |
+| `resources.media-url` | `https://<domain_media>` (inserted if the key is missing); empty → the frontend keeps relative `/media/...` URLs                                       |
+| `[cors] prd`          | `http://<site>` and `https://<site>` appended for every **site** domain (`domain_api` / `domain_media` are skipped — no page is ever served from them) |
 
 CORS is matched **exactly** against the browser's `Origin` header (`internal.AllowOriginsFunc`),
 so those `prd` entries are what actually authorise the frontend; the reverse-proxy hop to
@@ -293,10 +293,10 @@ points at `localhost` / `127.0.0.1` / `example.com|org|net` (or is unset). Fix i
 
 ### Other switches
 
-| Config        | Default             | Meaning                                                           |
-| :------------ | :------------------ | :---------------------------------------------------------------- |
-| `deploy_mode` | `systemctl`         | systemd deploys into `/srv/http/$pname`; `tmux` into `~/tasks/$pname` |
-| `use_rsync`   | `true` (env `USE_RSYNC`) | file transfer: `rsync` vs `scp`                              |
+| Config        | Default                  | Meaning                                                               |
+| :------------ | :----------------------- | :-------------------------------------------------------------------- |
+| `deploy_mode` | `systemctl`              | systemd deploys into `/srv/http/$pname`; `tmux` into `~/tasks/$pname` |
+| `use_rsync`   | `true` (env `USE_RSYNC`) | file transfer: `rsync` vs `scp`                                       |
 
 Repo roots (`tmux_root`, `systemd_root`, `sys`) and the sudoers file suffix are **internal
 constants in `main.sh`**, not configuration.

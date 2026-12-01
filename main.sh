@@ -9,10 +9,10 @@ fi
 cd -P "$(dirname "$0")" || exit 1
 
 # ---- internal constants (not user configuration) ----
-tmux_root=tasks          # tmux-mode root dir (relative to $HOME)
-systemd_root=/srv/http   # systemd-mode root dir
-sys=/etc/systemd/system  # systemd unit dir
-sudoers_name=webdeploy   # shared per-user sudoers file suffix (do not change)
+tmux_root=tasks         # tmux-mode root dir (relative to $HOME)
+systemd_root=/srv/http  # systemd-mode root dir
+sys=/etc/systemd/system # systemd unit dir
+sudoers_name=webdeploy  # shared per-user sudoers file suffix (do not change)
 
 # ---- user configuration ----
 # ./deploy.conf holds host/domain data and is gitignored; assets/deploy.conf is
@@ -43,7 +43,7 @@ remote_journalctl=""
 remote_nginx=""
 remote_caddy=""
 remote_mkdir=""
-srv_name=""                        # selected server (set by select_server)
+srv_name="" # selected server (set by select_server)
 srv_user=""
 srv_host=""
 ssh_target=""               # ssh target
@@ -735,26 +735,43 @@ ensure_sudoers() {
     return 1
   fi
   warn "Configuring limited passwordless sudo for $srv_user ($sudoer_file)."
-  # The candidate is written to a private mktemp in the user's home, validated,
-  # then installed with root ownership: never a predictable /tmp path.
+  # The candidate is created with mktemp under /root, validated by visudo, then
+  # installed with root ownership: never a predictable path.
   #
   # The script travels as an ssh command argument, not on stdin: `ssh -t` with a
   # heredoc sees a non-terminal stdin, refuses to allocate the TTY, and sudo then
   # cannot read the password. Stdin must stay on the terminal for the prompt.
+  #
+  # The whole script runs as root (one password prompt) so it can verify the
+  # installed policy from the deploy user's point of view: a sudoers.d file can
+  # be installed and still be ineffective when /etc/sudoers does not include the
+  # directory or a later rule (e.g. %wheel ALL=(ALL) ALL placed after the
+  # includedir) overrides the NOPASSWD entry.
   local rc=0 script
-  script="set -e; FILE=$(sh_quote "$sudoer_file"); RULE=$(sh_quote "$rule"); umask 077; "
-  script+="TMP=\$(mktemp \"\$HOME/.\${FILE}.XXXXXX\"); "
+  script="set -e; FILE=$(sh_quote "$sudoer_file"); RULE=$(sh_quote "$rule"); "
+  script+="RUN_USER=$(sh_quote "$srv_user"); PROBE=$(sh_quote "$remote_systemctl daemon-reload"); "
+  script+="umask 077; TMP=\$(mktemp /root/sudoers.XXXXXX); "
   script+="printf '%s\\n' \"\$RULE\" > \"\$TMP\"; "
-  script+="sudo visudo -cf \"\$TMP\"; "
-  script+="sudo install -o root -g root -m 0440 \"\$TMP\" \"/etc/sudoers.d/\$FILE\"; "
-  script+="rm -f \"\$TMP\""
+  script+="visudo -cf \"\$TMP\" >/dev/null; "
+  script+="mkdir -p /etc/sudoers.d; "
+  script+="install -o root -g root -m 0440 \"\$TMP\" \"/etc/sudoers.d/\$FILE\"; "
+  script+="rm -f \"\$TMP\"; "
+  script+="if su -s /bin/sh -c \"sudo -n \$PROBE\" \"\$RUN_USER\" >/dev/null 2>&1; then "
+  script+="echo \"sudoers: /etc/sudoers.d/\$FILE installed and verified\"; exit 0; fi; "
+  script+="echo \"sudoers: /etc/sudoers.d/\$FILE installed but NOPASSWD does not take effect\" >&2; "
+  script+="if grep -Eq '^[[:space:]]*[@#]includedir[[:space:]]+' /etc/sudoers; then "
+  script+="echo '  /etc/sudoers includes a drop-in directory, so a later matching rule overrides this entry:' >&2; "
+  script+="echo '  look for a broad rule after the includedir (e.g. %wheel ALL=(ALL) ALL) or a drop-in that sorts after this file.' >&2; "
+  script+="grep -nE '^[[:space:]]*[@#]includedir|ALL[[:space:]]*=' /etc/sudoers >&2 || true; "
+  script+="else echo '  /etc/sudoers does not include /etc/sudoers.d; add this line once:  @includedir /etc/sudoers.d' >&2; fi; "
+  script+="echo \"  rule: \$RULE\" >&2; exit 1"
   # shellcheck disable=SC2029
-  ssh -t "$ssh_target" "sh -c $(sh_quote "$script")" || rc=$?
+  ssh -t "$ssh_target" "sudo sh -c $(sh_quote "$script")" || rc=$?
   if [ "$rc" -ne 0 ]; then
-    error "sudoers install failed (visudo rejected it or sudo was cancelled)"
+    error "sudoers setup failed (see the message above: visudo, sudo, or the post-install verification)"
     return 1
   fi
-  info "sudoers configured."
+  info "sudoers configured & verified."
 }
 
 # Full systemd deploy: sync build into /srv/http, install service, start.
@@ -2045,7 +2062,7 @@ validate_config() {
     [[ $host =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || {
       error "server '$name' host '$host' is not a valid hostname or IPv4 address"
       return 1
-      }
+    }
 
     key="s:$name"
     [ -z "${seen[$key]:-}" ] || {

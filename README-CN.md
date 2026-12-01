@@ -27,21 +27,21 @@
 
 ## 🏗️ 架构
 
-|          层          | 技术栈                            | 用途                     |
-| :------------------: | :-------------------------------- | :----------------------- |
-|     ⚙️ **后端**      | Go 1.25 + Fiber v3                | 高性能 HTTP 框架         |
-|       🗄️ **ORM**     | GORM + MySQL/MariaDB              | 自动迁移与查询构建器     |
-|      ⚡ **缓存**     | Redis (go-redis/v9)               | 会话与热数据缓存         |
-| 🎨 **前端（用户）**  | Nuxt 3 + Tailwind + shadcn-vue    | 现代 UI 组件             |
-| 🖥️ **前端（管理）**  | Nuxt 3 + TailwindCSS v4 + Vuetify | Material Design + 工具类 CSS |
-|      📦 **状态**     | Pinia + Alova                     | 响应式状态与请求钩子     |
-|       🔐 **认证**    | JWT (golang-jwt/v5)               | 用户/管理员双密钥体系    |
-|      📧 **邮件**     | SMTP (QQ/Gmail)                   | HTML 验证模板            |
-|    💰 **微信支付**   | wechatpay-go v3                   | 支付回调                 |
-|     📝 **API 文档**  | Swaggo + Scalar UI                | 自动生成 OpenAPI         |
-|     🖥️ **桌面端**    | Tauri v2                          | 跨平台桌面客户端         |
-|    ⏰ **定时任务**   | robfig/cron v3                    | 后台任务（汇率同步）     |
-|      🚢 **部署**     | Systemd（默认）/ tmux             | 一键部署脚本             |
+|         层          | 技术栈                            | 用途                         |
+| :-----------------: | :-------------------------------- | :--------------------------- |
+|     ⚙️ **后端**     | Go 1.25 + Fiber v3                | 高性能 HTTP 框架             |
+|     🗄️ **ORM**      | GORM + MySQL/MariaDB              | 自动迁移与查询构建器         |
+|     ⚡ **缓存**     | Redis (go-redis/v9)               | 会话与热数据缓存             |
+| 🎨 **前端（用户）** | Nuxt 3 + Tailwind + shadcn-vue    | 现代 UI 组件                 |
+| 🖥️ **前端（管理）** | Nuxt 3 + TailwindCSS v4 + Vuetify | Material Design + 工具类 CSS |
+|     📦 **状态**     | Pinia + Alova                     | 响应式状态与请求钩子         |
+|     🔐 **认证**     | JWT (golang-jwt/v5)               | 用户/管理员双密钥体系        |
+|     📧 **邮件**     | SMTP (QQ/Gmail)                   | HTML 验证模板                |
+|   💰 **微信支付**   | wechatpay-go v3                   | 支付回调                     |
+|   📝 **API 文档**   | Swaggo + Scalar UI                | 自动生成 OpenAPI             |
+|    🖥️ **桌面端**    | Tauri v2                          | 跨平台桌面客户端             |
+|   ⏰ **定时任务**   | robfig/cron v3                    | 后台任务（汇率同步）         |
+|     🚢 **部署**     | Systemd（默认）/ tmux             | 一键部署脚本                 |
 
 ---
 
@@ -241,18 +241,18 @@ domain_mgr="mgr.hnath.club"
 
 有两个值**只做派生，从不配置**：
 
-| 派生值 | 来源 | 覆盖方式 |
-| :-- | :-- | :-- |
-| api 上游（`@API_ADDR@`） | `conf.toml` `[app] port` | 环境变量 `WEB_API_ADDR` |
+| 派生值                                | 来源                                 | 覆盖方式                   |
+| :------------------------------------ | :----------------------------------- | :------------------------- |
+| api 上游（`@API_ADDR@`）              | `conf.toml` `[app] port`             | 环境变量 `WEB_API_ADDR`    |
 | API 请求体上限（`@CLIENT_MAX_BODY@`） | `conf.toml` `[app] body-limit`（MB） | 环境变量 `CLIENT_MAX_BODY` |
 
 当 `web_server != none` 时，远端 `conf.toml` 也会被自动改写，因此填好域名就是唯一需要做的事：
 
-| 被改写的键 | 值 |
-| :-- | :-- |
-| `app.nginx` | `true` —— 后端不再自己提供 SPA/媒体文件，改由 Web 服务器负责 |
-| `resources.media-url` | `https://<domain_media>`（键不存在时插入）；为空则前端继续使用相对 `/media/...` URL |
-| `[cors] prd` | 为每个**站点**域名追加 `http://<site>` 与 `https://<site>`（`domain_api` / `domain_media` 会被跳过——从它们不会提供任何页面） |
+| 被改写的键            | 值                                                                                                                           |
+| :-------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| `app.nginx`           | `true` —— 后端不再自己提供 SPA/媒体文件，改由 Web 服务器负责                                                                 |
+| `resources.media-url` | `https://<domain_media>`（键不存在时插入）；为空则前端继续使用相对 `/media/...` URL                                          |
+| `[cors] prd`          | 为每个**站点**域名追加 `http://<site>` 与 `https://<site>`（`domain_api` / `domain_media` 会被跳过——从它们不会提供任何页面） |
 
 CORS 是与浏览器 `Origin` 头**精确**匹配的（`internal.AllowOriginsFunc`），
 因此真正授权前端的是这些 `prd` 条目；到 `127.0.0.1` 的反向代理跳转与授权无关。
@@ -287,10 +287,10 @@ app_env[prod:adm:NUXT_PUBLIC_SITE_URL]=https://mgr.example.com
 
 ### 其他开关
 
-| 配置          | 默认值              | 含义                                                              |
-| :------------ | :------------------ | :---------------------------------------------------------------- |
-| `deploy_mode` | `systemctl`         | systemd 部署到 `/srv/http/$pname`；`tmux` 部署到 `~/tasks/$pname`  |
-| `use_rsync`   | `true`（环境变量 `USE_RSYNC`） | 文件传输方式：`rsync` 或 `scp`                        |
+| 配置          | 默认值                         | 含义                                                              |
+| :------------ | :----------------------------- | :---------------------------------------------------------------- |
+| `deploy_mode` | `systemctl`                    | systemd 部署到 `/srv/http/$pname`；`tmux` 部署到 `~/tasks/$pname` |
+| `use_rsync`   | `true`（环境变量 `USE_RSYNC`） | 文件传输方式：`rsync` 或 `scp`                                    |
 
 各种根目录（`tmux_root`、`systemd_root`、`sys`）以及 sudoers 文件名后缀是
 **`main.sh` 里的内部常量**，不属于配置。
@@ -395,9 +395,9 @@ webgx/
 
 | 分组        | 前缀           | 认证 | 示例端点                                                               |
 | :---------- | :------------- | :--: | :--------------------------------------------------------------------- |
-| 🔓 **公开**     | `/api/v1/`     |  —   | `GET /rate/:code`, `ALL /webhook/wechat`                               |
-| 👤 **用户**     | `/usr/api/v1/` | JWT  | `POST /auth/in`, `GET /user`, `PUT /user`, `POST /user/reset/password` |
-| 🛡️ **管理**     | `/adm/api/v1/` | JWT  | `POST /auth/in`, `CRUD /user`, `CRUD /admin`, `GET /stat`              |
+| 🔓 **公开** | `/api/v1/`     |  —   | `GET /rate/:code`, `ALL /webhook/wechat`                               |
+| 👤 **用户** | `/usr/api/v1/` | JWT  | `POST /auth/in`, `GET /user`, `PUT /user`, `POST /user/reset/password` |
+| 🛡️ **管理** | `/adm/api/v1/` | JWT  | `POST /auth/in`, `CRUD /user`, `CRUD /admin`, `GET /stat`              |
 
 > 📖 交互式 API 文档（Scalar UI）位于 `/swg/doc/v1`——仅在 `conf.toml` 里
 > `app.swagger = true` 时可用。规范文件无论如何都会写入 `docs/`，
