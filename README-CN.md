@@ -78,13 +78,15 @@
 # First-time setup (install dependencies, init submodules)
 ./main.sh init
 
-# Copy config/env templates into place (conf.toml / conf.server.toml are gitignored)
+# Copy config/env templates into place (deploy.conf / conf.toml / conf.server.toml are gitignored)
 ./main.sh copyfile
 ```
 
 > ⚠️ **运行前：** 编辑 `conf.toml`（本地开发）和 `conf.server.toml`（部署），
 > 两者都填写 `secret.adm` / `secret.usr`（32 字符字符串，必填——缺失时应用无法启动）。
-> `dev` 读取 `conf.toml`；`deploy`/`synconf` 只使用 `conf.server.toml`。生成方式：
+> `dev` 读取 `conf.toml`；`deploy`/`synconf` 只使用 `conf.server.toml`。
+> 同一条命令还会从 `assets/deploy.conf` 生成 `deploy.conf`；部署前填写其中的
+> `servers[]` 与 `domain_*`。生成方式：
 >
 > ```bash
 > ./bin/backend --gensec
@@ -132,7 +134,7 @@
 ### 工作流
 
 ```
-init → copyfile → (edit conf.toml / conf.server.toml) → dev
+init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev
 build → deploy
 ```
 
@@ -152,6 +154,9 @@ build → deploy
 
 所有部署配置都写在仓库根目录的 **`deploy.conf`** 里（纯 bash，由 `main.sh` source）；
 `main.sh` 只保留内部常量与逻辑。每条命令都会先校验该文件，校验失败立即退出并指出出错条目。
+
+模板文件是 `assets/deploy.conf`；根目录 `deploy.conf` 已被 gitignore，由
+`./main.sh copyfile` 生成。在此之前 `copyfile` / `init` 使用模板运行，其余命令拒绝执行。
 
 ### 项目、部署目标与 Web 服务器
 
@@ -330,6 +335,7 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
 ```
 webgx/
 ├── 📄 main.go                  # Backend entry point
+├── 📄 deploy.conf              # Deploy targets & domains (bash, gitignored)
 ├── 📄 conf.toml                # Local dev configuration (TOML, gitignored)
 ├── 📄 conf.server.toml         # Deployment configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐
@@ -357,6 +363,7 @@ webgx/
 ├── 📁 assets/                  # Templates & service units
 │   ├── run.service             # Systemd service unit template
 │   ├── conf.toml               # Default config template
+│   ├── deploy.conf             # Default deploy configuration template
 │   └── nuxt.env                # Default frontend env vars
 └── 📁 docs/                    # Swagger docs (swagger.json)
 ```

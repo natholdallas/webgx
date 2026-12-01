@@ -78,14 +78,15 @@
 # First-time setup (install dependencies, init submodules)
 ./main.sh init
 
-# Copy config/env templates into place (conf.toml / conf.server.toml are gitignored)
+# Copy config/env templates into place (deploy.conf / conf.toml / conf.server.toml are gitignored)
 ./main.sh copyfile
 ```
 
 > ⚠️ **Before running:** edit `conf.toml` (local dev) and `conf.server.toml` (deployment)
 > and fill in `secret.adm` / `secret.usr` in both (32-char strings, required — the app
 > won't start without them). `dev` reads `conf.toml`; `deploy`/`synconf` only use
-> `conf.server.toml`. Generate a pair with:
+> `conf.server.toml`. The same command also writes `deploy.conf` from `assets/deploy.conf`;
+> fill in `servers[]` and the `domain_*` values there before deploying. Generate a pair with:
 >
 > ```bash
 > ./bin/backend --gensec
@@ -133,7 +134,7 @@
 ### Workflow
 
 ```
-init → copyfile → (edit conf.toml / conf.server.toml) → dev
+init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev
 build → deploy
 ```
 
@@ -154,6 +155,10 @@ build → deploy
 All deploy configuration lives in **`deploy.conf`** at the repo root (plain bash, sourced by
 `main.sh`); `main.sh` keeps only internal constants and logic. Every command validates that
 file first and fails fast, naming the offending entry.
+
+The tracked template is `assets/deploy.conf`; the root `deploy.conf` is gitignored and written by
+`./main.sh copyfile`. Until then `copyfile` and `init` run on the template, and every other
+command refuses to start.
 
 ### Project, deploy target & web server
 
@@ -337,6 +342,8 @@ Creates a GitHub repo (private by default), binds `origin`, and sets upstream �
 ```
 webgx/
 ├── 📄 main.go                  # Backend entry point
+├── 📄 deploy.conf              # Deploy targets & domains (bash, gitignored)
+├── 📄 deploy.conf              # Deploy targets & domains (bash, gitignored)
 ├── 📄 conf.toml                # Local dev configuration (TOML, gitignored)
 ├── 📄 conf.server.toml         # Deployment configuration (TOML, gitignored)
 ├── 📄 main.sh                  # Unified management script ⭐
@@ -364,6 +371,8 @@ webgx/
 ├── 📁 assets/                  # Templates & service units
 │   ├── run.service             # Systemd service unit template
 │   ├── conf.toml               # Default config template
+│   ├── deploy.conf             # Default deploy configuration template
+│   ├── deploy.conf             # Default deploy configuration template
 │   └── nuxt.env                # Default frontend env vars
 └── 📁 docs/                    # Swagger docs (swagger.json)
 ```

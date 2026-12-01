@@ -3,6 +3,7 @@
 /media
 /conf.toml
 /conf.server.toml
+/deploy.conf
 /docs
 .DS_Store
 .idea/

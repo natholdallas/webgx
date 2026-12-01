@@ -15,11 +15,20 @@ sys=/etc/systemd/system  # systemd unit dir
 sudoers_name=webdeploy   # shared per-user sudoers file suffix (do not change)
 
 # ---- user configuration ----
-[ -f deploy.conf ] || {
-  echo "deploy.conf missing — restore it from git" >&2
+# ./deploy.conf holds host/domain data and is gitignored; assets/deploy.conf is
+# the tracked template. Bootstrap commands (copyfile/init) may run on the
+# template so a fresh clone can create its own deploy.conf; everything else
+# refuses to run until copyfile has done so (checked in main()).
+deploy_conf_from_template=false
+if [ -f deploy.conf ]; then
+  source ./deploy.conf
+elif [ -f assets/deploy.conf ]; then
+  source ./assets/deploy.conf
+  deploy_conf_from_template=true
+else
+  echo "deploy.conf and assets/deploy.conf are both missing — restore assets/deploy.conf from git" >&2
   exit 1
-}
-source ./deploy.conf
+fi
 use_rsync="${USE_RSYNC:-$use_rsync}"
 
 # ---- derived / runtime state (do not edit) ----
@@ -721,24 +730,26 @@ ensure_sudoers() {
     info "sudoers for $srv_user already configured, skipping."
     return 0
   fi
-  if [ ! -t 0 ] && [ ! -t 1 ]; then
-    error "First-time sudoers setup needs an interactive terminal. Run deploy once from a TTY, or install /etc/sudoers.d/$sudoer_file manually."
+  if [ ! -t 0 ]; then
+    error "First-time sudoers setup needs an interactive terminal on stdin (sudo prompts for a password). Run deploy from a TTY, or install /etc/sudoers.d/$sudoer_file manually."
     return 1
   fi
   warn "Configuring limited passwordless sudo for $srv_user ($sudoer_file)."
   # The candidate is written to a private mktemp in the user's home, validated,
   # then installed with root ownership: never a predictable /tmp path.
-  local rc=0
-  ssh -t "$ssh_target" "bash -s -- $(sh_quote "$sudoer_file") $(sh_quote "$rule")" <<'EOF' || rc=$?
-    set -e
-    FILE="$1"; RULE="$2"
-    umask 077
-    TMP=$(mktemp "$HOME/.${FILE}.XXXXXX")
-    printf '%s\n' "$RULE" > "$TMP"
-    sudo visudo -cf "$TMP"
-    sudo install -o root -g root -m 0440 "$TMP" "/etc/sudoers.d/$FILE"
-    rm -f "$TMP"
-EOF
+  #
+  # The script travels as an ssh command argument, not on stdin: `ssh -t` with a
+  # heredoc sees a non-terminal stdin, refuses to allocate the TTY, and sudo then
+  # cannot read the password. Stdin must stay on the terminal for the prompt.
+  local rc=0 script
+  script="set -e; FILE=$(sh_quote "$sudoer_file"); RULE=$(sh_quote "$rule"); umask 077; "
+  script+="TMP=\$(mktemp \"\$HOME/.\${FILE}.XXXXXX\"); "
+  script+="printf '%s\\n' \"\$RULE\" > \"\$TMP\"; "
+  script+="sudo visudo -cf \"\$TMP\"; "
+  script+="sudo install -o root -g root -m 0440 \"\$TMP\" \"/etc/sudoers.d/\$FILE\"; "
+  script+="rm -f \"\$TMP\""
+  # shellcheck disable=SC2029
+  ssh -t "$ssh_target" "sh -c $(sh_quote "$script")" || rc=$?
   if [ "$rc" -ne 0 ]; then
     error "sudoers install failed (visudo rejected it or sudo was cancelled)"
     return 1
@@ -865,6 +876,19 @@ copyfile() {
     --force) force=true ;;
     esac
   done
+
+  # deploy.conf carries host/domain data and is gitignored; the tracked template
+  # lives in assets/. bootstrap commands run on the template until this writes it.
+  if [ -f ./assets/deploy.conf ]; then
+    if [ -f ./deploy.conf ] && [ "$force" = false ]; then
+      info "deploy.conf already exists, keeping it (use 'copyfile --force' to overwrite)."
+    else
+      cp ./assets/deploy.conf ./deploy.conf
+      info "Wrote deploy.conf from template — set servers[], domains and apps[]."
+    fi
+  else
+    warn "No assets/deploy.conf template, skipping (create deploy.conf manually)."
+  fi
 
   if [ -f ./assets/conf.toml ]; then
     # conf.toml holds the jwt secrets and every credential. Overwriting it with
@@ -2183,8 +2207,8 @@ usage() {
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "synconf" "Sync conf.server.toml to server [server]"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "webconf" "Install/reload nginx or caddy site config [server]"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "server" "Target server (default: ${servers[0]%%|*})"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "copyfile" "Copy config to local (keeps existing conf.toml/conf.server.toml)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite conf.toml and conf.server.toml (wipes jwt secrets)"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "copyfile" "Copy config to local (keeps existing deploy.conf/conf.toml/conf.server.toml)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite deploy.conf/conf.toml/conf.server.toml (wipes jwt secrets)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "servers" "List available servers/apps (see deploy.conf)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "init" "Init project & install dependencies"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "renewal" "Renew project (irreversible)"
@@ -2210,6 +2234,15 @@ main() {
     return 0
     ;;
   esac
+  if [ "$deploy_conf_from_template" = true ]; then
+    case "$m" in
+    copyfile | init) ;;
+    *)
+      echo "deploy.conf missing — run ./main.sh copyfile first" >&2
+      return 1
+      ;;
+    esac
+  fi
   validate_config || return 1
   current_cmd="$m"
   trap 'cleanup' EXIT

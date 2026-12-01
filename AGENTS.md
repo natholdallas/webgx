@@ -12,7 +12,7 @@
 - **Never modify submodule code.** Every path listed in `.gitmodules` — currently `web/packages/natholdallas` (separate repo) — is read-only: never edit, generate into, format, commit, or otherwise change files there, even if a task appears to need it. If a change there seems required, stop and **ask the user first**: state what must change, why, and the alternatives (workaround in this repo vs. editing the submodule), then wait for approval. Do not touch it as a side effect of an unrelated task.
 - **Never write `_ = expr`** to discard a value/error. Handle, log, or propagate it.
 - **Do not edit `main.sh` to add servers/apps.** Edit `deploy.conf`.
-- Order of operations: `init → copyfile → (edit conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
+- Order of operations: `init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
 
 ## Project map
 
@@ -39,7 +39,7 @@ web/packages/natholdallas  git submodule: optional shared Nuxt modules
 
 ## Configuration (`deploy.conf`)
 
-- `deploy.conf` is the single source of truth for deploy: `pname` (systemd unit / tmux session / remote dir), `deploy_mode`, `web_server`, `use_rsync`, `apps[]`, `servers[]`, `domain_*`, `app_env[]`. `main.sh` holds logic only.
+- `deploy.conf` is the single source of truth for deploy: `pname` (systemd unit / tmux session / remote dir), `deploy_mode`, `web_server`, `use_rsync`, `apps[]`, `servers[]`, `domain_*`, `app_env[]`. `main.sh` holds logic only. The tracked template is `assets/deploy.conf`; root `deploy.conf` is gitignored and created by `copyfile` (bootstrap commands run on the template until then; every other command refuses).
 - `apps[]` = `name|dir|build_cmd|out_dir`. `name` is also the site endpoint and must match `[a-z0-9][a-z0-9_-]*`; `api`/`media` are reserved. Adding an app needs no `main.sh` edit: append to `apps[]`, set `domain_<name>`, optionally add `assets/<kind>/<name>.conf`.
 - `servers[]` = `name|ssh_user|host`; the first is the default for `[server]` commands; `deploy` ships to every entry (frontends rebuilt per-server env). Root users skip sudo.
 - `app_env[]` = `server:app:VAR`; explicit values beat `.env.production`. `NUXT_PUBLIC_API_BASE` is derived from `domain_api`, `NUXT_PUBLIC_SITE_URL` from `domain_<app>`.
