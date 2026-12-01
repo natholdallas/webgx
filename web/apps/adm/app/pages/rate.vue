@@ -36,7 +36,14 @@ const headers = computed(() => [
   <ComCtl :loading="[loading, syncing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
     <AppPageHeader icon="mdi-currency-usd" :title="$t('urls.rate')" :description="$t('rate.desc')" :count="data.total">
       <template #actions>
-        <VBtn color="primary" prepend-icon="mdi-sync" class="text-none" :loading="syncing" :disabled="!data.enabled" @click="sync">
+        <VBtn
+          color="primary"
+          prepend-icon="mdi-sync"
+          class="text-none"
+          :loading="syncing"
+          :disabled="!data.enabled"
+          @click="sync"
+        >
           {{ $t('rate.sync') }}
         </VBtn>
       </template>

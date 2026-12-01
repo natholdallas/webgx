@@ -26,12 +26,18 @@ const { loading, data, send } = useWatcher(
     initialData: inst(UsersPage),
   },
 ).onSuccess(reset)
-const { loading: creating, send: create } = useRequest(() => api.user.create({ username: mi.value.username, password: mi.value.password }), {
-  immediate: false,
-}).onSuccess(send)
-const { loading: updating, send: update } = useRequest(() => api.user.update(mo.value.id, { username: mo.value.username }), {
-  immediate: false,
-}).onSuccess(() => {
+const { loading: creating, send: create } = useRequest(
+  () => api.user.create({ username: mi.value.username, password: mi.value.password }),
+  {
+    immediate: false,
+  },
+).onSuccess(send)
+const { loading: updating, send: update } = useRequest(
+  () => api.user.update(mo.value.id, { username: mo.value.username }),
+  {
+    immediate: false,
+  },
+).onSuccess(() => {
   su.value = false
   send()
 })
@@ -52,9 +58,12 @@ const infoItem = ref<User>(inst(User))
 const resetOpen = ref(false)
 const resetResult = ref('')
 const resetTarget = ref<User>(inst(User))
-const { loading: resetting, send: resetPassword } = useRequest((body: TargetPasswordIn) => api.user.resetUserPassword(resetTarget.value.id, body), {
-  immediate: false,
-}).onSuccess(({ data }) => {
+const { loading: resetting, send: resetPassword } = useRequest(
+  (body: TargetPasswordIn) => api.user.resetUserPassword(resetTarget.value.id, body),
+  {
+    immediate: false,
+  },
+).onSuccess(({ data }) => {
   resetResult.value = data.password
 })
 
@@ -119,7 +128,9 @@ function askRemove(item: User) {
         <template #[`item.avatar`]="{ item }">
           <VAvatar size="36" rounded="lg" color="primary" variant="tonal" class="overflow-hidden">
             <VxImg v-if="item.avatar" :src="app.mediaUrl(item.avatar)" cover />
-            <span v-else class="text-body-medium font-weight-bold">{{ (item.username || '?').slice(0, 1).toUpperCase() }}</span>
+            <span v-else class="text-body-medium font-weight-bold">{{
+              (item.username || '?').slice(0, 1).toUpperCase()
+            }}</span>
           </VAvatar>
         </template>
         <template #[`item.actions`]="{ item }">
@@ -145,7 +156,12 @@ function askRemove(item: User) {
       <AppRecordInfo :info="infoItem" />
     </AppModal>
 
-    <AppResetPassword v-model="resetOpen" :loading="resetting" :result="resetResult" @confirm="(password) => resetPassword({ password })" />
+    <AppResetPassword
+      v-model="resetOpen"
+      :loading="resetting"
+      :result="resetResult"
+      @confirm="(password) => resetPassword({ password })"
+    />
 
     <AppModal
       v-model="removeOpen"

@@ -64,7 +64,8 @@ function markRetried(key: string) {
 
 function ok(_response: Response, method: Method, data: unknown) {
   // Auth calls are not user-visible actions, and silent calls opt out.
-  if (method.type !== 'GET' && !method.url.includes('/auth/') && !method.meta?.silent) hooks?.notify?.success(t('success'))
+  if (method.type !== 'GET' && !method.url.includes('/auth/') && !method.meta?.silent)
+    hooks?.notify?.success(t('success'))
   return data
 }
 
@@ -105,7 +106,9 @@ function fallback(response: Response, method: Method, v: unknown) {
     const payload = v && typeof v === 'object' ? (v as { code?: string; message?: string }) : undefined
     // 5xx handlers replace `message` with a generic "internal server error", so
     // the translated code is the better text there.
-    const text = serverError ? t(payload?.code || 'err.server') : payload?.message || (payload?.code ? t(payload.code) : t('err.unknown'))
+    const text = serverError
+      ? t(payload?.code || 'err.server')
+      : payload?.message || (payload?.code ? t(payload.code) : t('err.unknown'))
     if (serverError) hooks?.notify?.error(text)
     else hooks?.notify?.warn(text)
   }

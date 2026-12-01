@@ -157,7 +157,9 @@ export const emitApi = createPlugin((outputDir: string, prefixes: string[]) => {
       const body = [...groups.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([group, methods]) => {
-          const lines = [...methods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, rendered]) => rendered.join('\n'))
+          const lines = [...methods.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([, rendered]) => rendered.join('\n'))
           return `  ${group}: {\n${lines.join('\n')}\n  }`
         })
         .join(',\n')

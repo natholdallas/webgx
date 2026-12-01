@@ -56,11 +56,7 @@ function onTgAuth(d: TelegramAuth | null) {
               {{ $t('sign.in.google') }}
             </UiButton>
             <div v-if="telegram?.enabled" class="flex min-h-10 items-center justify-center">
-              <OauthTelegramLogin
-                v-if="telegram.botUsername"
-                :bot-username="telegram.botUsername"
-                @auth="onTgAuth"
-              />
+              <OauthTelegramLogin v-if="telegram.botUsername" :bot-username="telegram.botUsername" @auth="onTgAuth" />
             </div>
           </div>
         </template>

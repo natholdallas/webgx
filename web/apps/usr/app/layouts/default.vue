@@ -33,7 +33,9 @@ const menuItems = computed(() => [
               :to="item.to"
               :class="[
                 'flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors',
-                $route.path === item.to ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-secondary',
+                $route.path === item.to
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary',
               ]"
               @click="isMobileOpen = false"
             >
@@ -45,7 +47,12 @@ const menuItems = computed(() => [
       </UiSheetContent>
     </UiSheet>
 
-    <div :class="['hidden md:flex flex-col border-r bg-card transition-all duration-300 shrink-0', conf.isSidebarOpen ? 'w-64' : 'w-16']">
+    <div
+      :class="[
+        'hidden md:flex flex-col border-r bg-card transition-all duration-300 shrink-0',
+        conf.isSidebarOpen ? 'w-64' : 'w-16',
+      ]"
+    >
       <div class="p-4 flex items-center justify-between border-b min-h-14">
         <span v-if="conf.isSidebarOpen" class="font-semibold text-lg">{{ $t('app.name').toUpperCase() }}</span>
         <UiButton variant="ghost" size="icon" @click="conf.isSidebarOpen = !conf.isSidebarOpen">
@@ -61,7 +68,9 @@ const menuItems = computed(() => [
             :to="item.to"
             :class="[
               'flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors',
-              $route.path === item.to ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-secondary',
+              $route.path === item.to
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:text-foreground hover:bg-secondary',
             ]"
           >
             <component :is="item.icon" class="w-5 h-5 shrink-0" />
@@ -77,7 +86,9 @@ const menuItems = computed(() => [
           <UiButton variant="ghost" class="md:hidden" @click="isMobileOpen = true">
             <Menu class="w-5 h-5" />
           </UiButton>
-          <span class="min-w-0 truncate text-sm text-muted-foreground capitalize">{{ $t(`urls.${String($route.name ?? '')}`) }}</span>
+          <span class="min-w-0 truncate text-sm text-muted-foreground capitalize">{{
+            $t(`urls.${String($route.name ?? '')}`)
+          }}</span>
         </div>
 
         <div class="flex items-center gap-1">

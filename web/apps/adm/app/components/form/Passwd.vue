@@ -29,10 +29,7 @@ const tooLong = computed(() => model.value.new.length > 72 || model.value.old.le
 const mismatch = computed(() => !tooShort.value && confirm.value.length > 0 && model.value.new !== confirm.value)
 const valid = computed(
   () =>
-    model.value.old.length >= 4 &&
-    model.value.new.length >= 4 &&
-    !tooLong.value &&
-    model.value.new === confirm.value,
+    model.value.old.length >= 4 && model.value.new.length >= 4 && !tooLong.value && model.value.new === confirm.value,
 )
 </script>
 

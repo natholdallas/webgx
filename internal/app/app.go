@@ -20,8 +20,6 @@ import (
 // inside the flag helpers; only a normal boot reaches the HTTP server.
 func Run() {
 	conf.Load()
-	// --gensec only prints fresh secrets; validating and connecting afterwards
-	// would be pointless and would fail on the still-empty configuration.
 	flag.PreRun()
 	conf.Validate()
 	auth.Setup()

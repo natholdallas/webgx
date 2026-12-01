@@ -41,7 +41,8 @@ export const useAuthStore = defineStore('auth', () => {
       } catch (err) {
         // Only a definitive rejection means the session is gone. A network or
         // 5xx failure must not sign the user out during a transient outage.
-        const status = err instanceof Error && 'status' in err && typeof err.status === 'number' ? err.status : undefined
+        const status =
+          err instanceof Error && 'status' in err && typeof err.status === 'number' ? err.status : undefined
         if (status === 400 || status === 401) $clear()
         return false
       }

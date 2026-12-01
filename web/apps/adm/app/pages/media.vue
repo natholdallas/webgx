@@ -40,9 +40,12 @@ const { loading: removing, send: remove } = useRequest((id: number) => api.media
   send()
 })
 
-const { loading: uploading, send: upload } = useRequest((body: { file: File; kind: string }) => api.media.upload(body), {
-  immediate: false,
-}).onSuccess(send)
+const { loading: uploading, send: upload } = useRequest(
+  (body: { file: File; kind: string }) => api.media.upload(body),
+  {
+    immediate: false,
+  },
+).onSuccess(send)
 
 const fileInput = ref<HTMLInputElement>()
 const removeOpen = ref(false)
@@ -125,12 +128,17 @@ function askRemove(item: Media) {
 
 <template>
   <ComCtl :loading="[loading, uploading, removing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
-    <AppPageHeader icon="mdi-image-multiple" :title="$t('urls.media')" :description="$t('media.desc')" :count="data.total">
+    <AppPageHeader
+      icon="mdi-image-multiple"
+      :title="$t('urls.media')"
+      :description="$t('media.desc')"
+      :count="data.total"
+    >
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-upload" class="text-none" @click="fileInput?.click()">
           {{ $t('upload') }}
         </VBtn>
-        <input ref="fileInput" type="file" class="hidden" :accept="ACCEPT" @change="onPick">
+        <input ref="fileInput" type="file" class="hidden" :accept="ACCEPT" @change="onPick" />
       </template>
     </AppPageHeader>
 
@@ -164,7 +172,11 @@ function askRemove(item: Media) {
           <span class="text-body-medium d-inline-block text-truncate" style="max-width: 16rem">{{ item.name }}</span>
         </template>
         <template #[`item.kind`]="{ item }">
-          <VChip size="small" variant="tonal" :color="item.kind === 'image' ? 'primary' : item.kind === 'video' ? 'info' : undefined">
+          <VChip
+            size="small"
+            variant="tonal"
+            :color="item.kind === 'image' ? 'primary' : item.kind === 'video' ? 'info' : undefined"
+          >
             {{ $t('media.kind.' + item.kind) }}
           </VChip>
         </template>

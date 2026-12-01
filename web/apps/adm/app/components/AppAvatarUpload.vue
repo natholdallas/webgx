@@ -76,10 +76,9 @@ let lastZoom = 1
 
 const initial = computed(() => (props.name || '?').slice(0, 1).toUpperCase())
 
-const { loading: uploading, send: upload } = useRequest(
-  (file: File) => api.profile.uploadAvatar({ file }),
-  { immediate: false },
-).onSuccess(({ data }) => {
+const { loading: uploading, send: upload } = useRequest((file: File) => api.profile.uploadAvatar({ file }), {
+  immediate: false,
+}).onSuccess(({ data }) => {
   model.value = data.avatar
   cropping.value = false
 })
@@ -288,7 +287,7 @@ async function confirm() {
       accept="image/jpeg,image/png,image/webp"
       :disabled="uploading || removing"
       @change="onPick"
-    >
+    />
     <div class="min-w-0 space-y-1">
       <p class="text-body-large font-weight-bold text-truncate">{{ label || $t('avatar') }}</p>
       <p v-if="sublabel" class="text-body-small text-medium-emphasis">{{ sublabel }}</p>
@@ -336,7 +335,7 @@ async function confirm() {
                 :src="previewUrl"
                 alt=""
                 class="size-16 rounded-full bg-surface-variant object-cover ring-1 ring-on-surface/10"
-              >
+              />
               <div v-else class="grid size-16 place-items-center rounded-full bg-surface-variant">
                 <VIcon icon="mdi-account" size="26" />
               </div>
@@ -360,7 +359,7 @@ async function confirm() {
                 class="w-full accent-primary"
                 :aria-label="$t('avatar.crop.zoom')"
                 @input="onZoomInput"
-              >
+              />
             </div>
 
             <div class="grid grid-cols-4 gap-2">

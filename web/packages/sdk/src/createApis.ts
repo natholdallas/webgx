@@ -11,7 +11,11 @@ import type { Alova, AlovaGenerics, AlovaMethodCreateConfig, MethodType } from '
  * Proxies are cached per access path, so a repeated call reuses one instance
  * and alova's own identity checks (dedup, cache keys) keep working.
  */
-export function createApis<T>(alovaInstance: Alova<AlovaGenerics>, definitions: Record<string, string[]>, configMap: Record<string, unknown>): T {
+export function createApis<T>(
+  alovaInstance: Alova<AlovaGenerics>,
+  definitions: Record<string, string[]>,
+  configMap: Record<string, unknown>,
+): T {
   const cache: Record<string, unknown> = Object.create(null)
 
   const createFunctionalProxy = (array: (string | symbol)[]): unknown => {

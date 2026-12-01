@@ -5,7 +5,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "pnpm check:locale && pnpm -r --no-bail run lint",
+    "lint": "pnpm check:locale && pnpm format:check && pnpm -r --no-bail run lint",
     "lint:fix": "pnpm -r --no-bail run lint:fix",
     "gen": "pnpm -F adm -F usr --parallel generate",
     "gen:api": "pnpm --dir packages/apiclient exec alova gen -f",

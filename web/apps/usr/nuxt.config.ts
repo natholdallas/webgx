@@ -115,7 +115,6 @@ export default defineNuxtConfig({
     enabled: seoEnabled,
   },
 
-
   nitro: {
     compressPublicAssets: true,
     output: {

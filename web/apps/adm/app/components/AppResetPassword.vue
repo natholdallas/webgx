@@ -33,7 +33,9 @@ const error = computed(() => {
   return t('reset.password.min')
 })
 
-const valid = computed(() => mode.value === 'random' || (password.value.length >= 4 && password.value === confirmPassword.value))
+const valid = computed(
+  () => mode.value === 'random' || (password.value.length >= 4 && password.value === confirmPassword.value),
+)
 
 function submit() {
   if (!valid.value) return
@@ -74,11 +76,7 @@ function submit() {
 
       <div v-if="mode === 'manual'" class="flex flex-col gap-3">
         <AppPasswordField v-model="password" autocomplete="new-password" :label="$t('reset.password.new')" />
-        <AppPasswordField
-          v-model="confirmPassword"
-          autocomplete="new-password"
-          :label="$t('reset.password.confirm')"
-        />
+        <AppPasswordField v-model="confirmPassword" autocomplete="new-password" :label="$t('reset.password.confirm')" />
         <p v-if="error" class="text-body-small text-error">{{ error }}</p>
       </div>
 

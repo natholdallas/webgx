@@ -159,7 +159,9 @@ function collectImpliedKeys(appDir, knownKeys) {
     for (const m of content.matchAll(/\bk:\s*'([^']+)'/g)) constKeys.add(m[1])
     for (const m of content.matchAll(/(?:\$i18n\.|\bi18n\.)?(?:\$t|\bt)\s*\(\s*'([^']+)'\s*\)/g)) direct.add(m[1])
     for (const m of content.matchAll(/(?:\$i18n\.|\bi18n\.)?(?:\$t|\bt)\s*\(\s*"([^"]+)"\s*\)/g)) direct.add(m[1])
-    for (const m of content.matchAll(/\b(?:k|key|label|title|desc|description|placeholder|text)\s*:\s*['"]([^'"]+)['"]/g)) {
+    for (const m of content.matchAll(
+      /\b(?:k|key|label|title|desc|description|placeholder|text)\s*:\s*['"]([^'"]+)['"]/g,
+    )) {
       if (knownKeys.has(m[1])) props.add(m[1])
     }
     for (const m of content.matchAll(/`([^`$]*)\$\{[^}]*\}([^`$]*)`/g)) {
@@ -322,7 +324,9 @@ for (const app of apps) {
     if (!baseDict[lang]) continue
     if (!readFileSync(join(localeDir, `${lang}.ts`), 'utf8').includes(`@natholdallas/i18n/locale/${lang}`)) {
       problems++
-      console.log(`  [base-spread] app/locale/${lang}.ts does not import the shared base '@natholdallas/i18n/locale/${lang}'`)
+      console.log(
+        `  [base-spread] app/locale/${lang}.ts does not import the shared base '@natholdallas/i18n/locale/${lang}'`,
+      )
     }
   }
 

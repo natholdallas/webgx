@@ -31,6 +31,8 @@ if (!/^https:\/\//.test(base)) {
   console.error(
     `[check-release-env] NUXT_PUBLIC_API_BASE must be an https:// origin for a packaged build (got "${base || '<unset>'}").`,
   )
-  console.error('  Set domain_api in deploy.conf, or export NUXT_PUBLIC_API_BASE=https://api.example.com before packaging.')
+  console.error(
+    '  Set domain_api in deploy.conf, or export NUXT_PUBLIC_API_BASE=https://api.example.com before packaging.',
+  )
   process.exit(1)
 }

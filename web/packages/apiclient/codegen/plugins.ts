@@ -69,7 +69,12 @@ const getRefName = (ref: string) => ref.split('/').pop() ?? ''
  */
 const isNullable = (s: unknown): boolean => {
   if (!isSchema(s)) return false
-  const schema = s as SchemaObject & { 'nullable'?: boolean; 'x-nullable'?: boolean; 'anyOf'?: unknown[]; 'oneOf'?: unknown[] }
+  const schema = s as SchemaObject & {
+    'nullable'?: boolean
+    'x-nullable'?: boolean
+    'anyOf'?: unknown[]
+    'oneOf'?: unknown[]
+  }
   if (schema['x-nullable'] === true || schema.nullable === true) return true
   if (Array.isArray(schema.type) && schema.type.includes('null')) return true
   for (const key of ['anyOf', 'oneOf'] as const) {
@@ -150,7 +155,8 @@ export const stripOperationIdPrefix = createPlugin((prefix: string) => ({
       for (const method of METHODS) {
         const op = item?.[method]
         if (!op || typeof op.operationId !== 'string') continue
-        const stripped = prefix && op.operationId.startsWith(prefix) ? op.operationId.slice(prefix.length) : op.operationId
+        const stripped =
+          prefix && op.operationId.startsWith(prefix) ? op.operationId.slice(prefix.length) : op.operationId
 
         // derive the tag (post app-prefix) to find the entity to drop
         let tag = (Array.isArray(op.tags) ? op.tags[0] : '') as string
@@ -256,7 +262,11 @@ type SchemaWalkerOptions = { responses?: boolean; requestBody?: boolean; paramet
 // Collect all schema names transitively referenced by this app's routes.
 // `responses` only walks 2xx responses, `requestBody` only request bodies,
 // `parameters` only (path/query) parameter schemas.
-function collectUsedSchemas(document: OpenAPIDocument, prefixes: string[], options: SchemaWalkerOptions = {}): Set<string> {
+function collectUsedSchemas(
+  document: OpenAPIDocument,
+  prefixes: string[],
+  options: SchemaWalkerOptions = {},
+): Set<string> {
   const schemas = (document.components?.schemas ?? {}) as Record<string, SchemaObject>
   const used = new Set<string>()
 
@@ -273,7 +283,8 @@ function collectUsedSchemas(document: OpenAPIDocument, prefixes: string[], optio
     for (const key of ['allOf', 'oneOf', 'anyOf'] as const) (s as any)[key]?.forEach(visit)
     if ((s as any).items) visit((s as any).items)
     for (const p of Object.values((s as any).properties ?? {})) visit(p)
-    if ((s as any).additionalProperties && typeof (s as any).additionalProperties === 'object') visit((s as any).additionalProperties)
+    if ((s as any).additionalProperties && typeof (s as any).additionalProperties === 'object')
+      visit((s as any).additionalProperties)
   }
 
   const requestBodies = (document.components?.requestBodies ?? {}) as Record<string, any>
@@ -434,7 +445,11 @@ export const modelDefaults = createPlugin((outputDir: string, prefixes: string[]
  * which is what keeps `api.ts` / `index.ts` importable without a global.
  */
 export const exposeApis = createPlugin((globalName = 'Apis') => ({
-  async beforeCodeGenerate(_data: unknown, outputFile: string, ctx: { renderTemplate: () => Promise<string> }): Promise<string | undefined> {
+  async beforeCodeGenerate(
+    _data: unknown,
+    outputFile: string,
+    ctx: { renderTemplate: () => Promise<string> },
+  ): Promise<string | undefined> {
     if (!outputFile.endsWith('globals.d.ts')) return
     const code = await ctx.renderTemplate()
 

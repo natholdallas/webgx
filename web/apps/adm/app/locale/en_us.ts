@@ -64,7 +64,8 @@ export default {
   'urls.entrance': 'Entrance',
 
   'rate.desc': 'Inspect the cached exchange rates and sync them manually',
-  'rate.disabled': 'No exchange-rate provider configured. Set exchangerate.site and exchangerate.currencies in conf.toml',
+  'rate.disabled':
+    'No exchange-rate provider configured. Set exchangerate.site and exchangerate.currencies in conf.toml',
   'rate.sync': 'Sync rates',
   'rate.base': 'Base',
   'rate.code': 'Code',

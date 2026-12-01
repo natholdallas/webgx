@@ -26,12 +26,18 @@ const { loading, data, send } = useWatcher(
     initialData: inst(AdminsPage),
   },
 ).onSuccess(reset)
-const { loading: creating, send: create } = useRequest(() => api.admin.create({ username: mi.value.username, password: mi.value.password }), {
-  immediate: false,
-}).onSuccess(send)
-const { loading: updating, send: update } = useRequest(() => api.admin.update(mo.value.id, { username: mo.value.username }), {
-  immediate: false,
-}).onSuccess(() => {
+const { loading: creating, send: create } = useRequest(
+  () => api.admin.create({ username: mi.value.username, password: mi.value.password }),
+  {
+    immediate: false,
+  },
+).onSuccess(send)
+const { loading: updating, send: update } = useRequest(
+  () => api.admin.update(mo.value.id, { username: mo.value.username }),
+  {
+    immediate: false,
+  },
+).onSuccess(() => {
   su.value = false
   send()
 })
@@ -52,9 +58,12 @@ const infoItem = ref<Admin>(inst(Admin))
 const resetOpen = ref(false)
 const resetResult = ref('')
 const resetTarget = ref<Admin>(inst(Admin))
-const { loading: resetting, send: resetPassword } = useRequest((body: TargetPasswordIn) => api.admin.resetAdminPassword(resetTarget.value.id, body), {
-  immediate: false,
-}).onSuccess(({ data }) => {
+const { loading: resetting, send: resetPassword } = useRequest(
+  (body: TargetPasswordIn) => api.admin.resetAdminPassword(resetTarget.value.id, body),
+  {
+    immediate: false,
+  },
+).onSuccess(({ data }) => {
   resetResult.value = data.password
 })
 
@@ -89,7 +98,12 @@ function askRemove(item: Admin) {
 
 <template>
   <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
-    <AppPageHeader icon="mdi-shield-account" :title="$t('urls.admin')" :description="$t('admin.desc')" :count="data.total">
+    <AppPageHeader
+      icon="mdi-shield-account"
+      :title="$t('urls.admin')"
+      :description="$t('admin.desc')"
+      :count="data.total"
+    >
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-plus" class="text-none" @click="sc = true">{{ $t('create') }}</VBtn>
       </template>
@@ -119,13 +133,20 @@ function askRemove(item: Admin) {
         <template #[`item.avatar`]="{ item }">
           <VAvatar size="36" rounded="lg" color="primary" variant="tonal" class="overflow-hidden">
             <VxImg v-if="item.avatar" :src="app.mediaUrl(item.avatar)" cover />
-            <span v-else class="text-body-medium font-weight-bold">{{ (item.username || '?').slice(0, 1).toUpperCase() }}</span>
+            <span v-else class="text-body-medium font-weight-bold">{{
+              (item.username || '?').slice(0, 1).toUpperCase()
+            }}</span>
           </VAvatar>
         </template>
         <template #[`item.actions`]="{ item }">
           <div class="flex items-center justify-end gap-1">
             <AppIconBtn icon="mdi-pencil" :tooltip="$t('update')" @click="edit(item)" />
-            <AppIconBtn v-if="!mdAndDown" icon="mdi-lock-reset" :tooltip="$t('reset.password')" @click="askReset(item)" />
+            <AppIconBtn
+              v-if="!mdAndDown"
+              icon="mdi-lock-reset"
+              :tooltip="$t('reset.password')"
+              @click="askReset(item)"
+            />
             <AppIconBtn v-if="!mdAndDown" icon="mdi-information" :tooltip="$t('info')" @click="showInfo(item)" />
             <AppIconBtn icon="mdi-delete" tone="error" :tooltip="$t('remove')" @click="askRemove(item)" />
           </div>
@@ -145,7 +166,12 @@ function askRemove(item: Admin) {
       <AppRecordInfo :info="infoItem" />
     </AppModal>
 
-    <AppResetPassword v-model="resetOpen" :loading="resetting" :result="resetResult" @confirm="(password) => resetPassword({ password })" />
+    <AppResetPassword
+      v-model="resetOpen"
+      :loading="resetting"
+      :result="resetResult"
+      @confirm="(password) => resetPassword({ password })"
+    />
 
     <AppModal
       v-model="removeOpen"

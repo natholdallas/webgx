@@ -20,7 +20,8 @@ export default {
   'user.desc': 'ユーザーアカウントを管理します',
 
   'reset.password': 'パスワードをリセット',
-  'reset.password.warning': 'この操作はこのアカウントのすべてのログイン状態を即座に解除し、元のパスワードは復元できません。',
+  'reset.password.warning':
+    'この操作はこのアカウントのすべてのログイン状態を即座に解除し、元のパスワードは復元できません。',
   'reset.password.mode': '設定方法',
   'reset.password.random': 'ランダム生成',
   'reset.password.manual': '手動設定',
@@ -64,14 +65,16 @@ export default {
   'urls.entrance': 'ログイン',
 
   'rate.desc': 'キャッシュされた為替レートを確認し、手動で同期します',
-  'rate.disabled': '為替レートの取得元が未設定です。conf.toml で exchangerate.site と exchangerate.currencies を設定してください',
+  'rate.disabled':
+    '為替レートの取得元が未設定です。conf.toml で exchangerate.site と exchangerate.currencies を設定してください',
   'rate.sync': 'レートを同期',
   'rate.base': '基準通貨',
   'rate.code': '対象通貨',
   'rate.value': 'レート',
 
   'sysconf.disabled': 'システム設定はご利用いただけません',
-  'sysconf.disabled.desc': 'システム設定モデルにはまだ業務フィールドがないため、フィールドが追加された後にこのページを開放します。',
+  'sysconf.disabled.desc':
+    'システム設定モデルにはまだ業務フィールドがないため、フィールドが追加された後にこのページを開放します。',
 
   'config.desc': '各機能の設定の完全性を読み取り専用で確認します',
   'config.readonly': '読み取り専用',
