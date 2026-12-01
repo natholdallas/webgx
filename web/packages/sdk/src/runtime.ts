@@ -96,10 +96,18 @@ async function unauthorized(_response: Response, method: Method) {
 }
 
 function fallback(response: Response, method: Method, v: unknown) {
-  if (!method.meta?.silent && v && typeof v === 'object') {
-    const { code, message } = v as { code?: string; message?: string }
-    if (code) hooks?.notify?.warn(t(code))
-    else if (message) hooks?.notify?.error(message)
+  if (!method.meta?.silent) {
+    const serverError = response.status >= 500
+    // The backend always answers with `{code, message}`: `message` is the
+    // specific reason and `code` is the translatable fallback. A reverse proxy
+    // answering 413/502/504 with HTML or plain text produces neither, so fall
+    // back to a status-level message instead of staying silent.
+    const payload = v && typeof v === 'object' ? (v as { code?: string; message?: string }) : undefined
+    // 5xx handlers replace `message` with a generic "internal server error", so
+    // the translated code is the better text there.
+    const text = serverError ? t(payload?.code || 'err.server') : payload?.message || (payload?.code ? t(payload.code) : t('err.unknown'))
+    if (serverError) hooks?.notify?.error(text)
+    else hooks?.notify?.warn(text)
   }
   // A real Error carrying the status, so callers branch on the HTTP code
   // instead of matching message strings.
