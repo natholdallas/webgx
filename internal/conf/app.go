@@ -31,7 +31,7 @@ type AppConf struct {
 	Name      string
 	Port      string
 	Debug     bool
-	Nginx     bool
+	Proxied   bool
 	Swagger   bool
 	BodyLimit int `cfg:"app.body-limit" validate:"gt=0"`
 
@@ -186,7 +186,7 @@ func LoadApp() {
 	App.Name = vipers.Get("app.name", "app")
 	App.Port = vipers.Get("app.port", "8080")
 	App.Debug = vipers.Get("app.debug", false)
-	App.Nginx = vipers.Get("app.nginx", false)
+	App.Proxied = vipers.Get("app.proxied", false)
 	App.BodyLimit = vipers.Get("app.body-limit", 200)
 	App.Swagger = vipers.Get("app.swagger", false)
 

@@ -263,7 +263,7 @@ the only step needed:
 
 | patched key           | value                                                                                                                                                  |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.nginx`           | `true` — the backend stops serving the SPA/media, the web server does                                                                                  |
+| `app.proxied`         | `true` — the backend stops serving the SPA/media, the web server does                                                                                  |
 | `resources.media-url` | `https://<domain_media>` (inserted if the key is missing); empty → the frontend keeps relative `/media/...` URLs                                       |
 | `[cors] prd`          | `http://<site>` and `https://<site>` appended for every **site** domain (`domain_api` / `domain_media` are skipped — no page is ever served from them) |
 

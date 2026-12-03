@@ -5,7 +5,8 @@
 #
 #   [app]       debug = false, swagger = false   (never ship the dev CORS list or
 #                                                 the public docs route)
-#   [app]       nginx = true                     (only when web_server != none)
+#   [app]       proxied = true                   (only when web_server != none;
+#                                                 app.nginx is migrated)
 #   [resources] media-url = "https://<media>"    (only when domain_media is set)
 #   [cors]      prd = [...]                      (rebuild: keep non-URL schemes,
 #                                                 ensure the Tauri origins, add
@@ -14,7 +15,7 @@
 # Anything unexpected in the structure is a hard failure: guessing here would
 # silently deploy the wrong CORS list or a debug backend.
 #
-# Invoked as: awk -v media_url=... -v sites="a b" -v nginx_mode=true|false \
+# Invoked as: awk -v media_url=... -v sites="a b" -v proxied_mode=true|false \
 #                  -f assets/patch-conf.awk conf.toml > conf.toml.patched
 
 function trim(s) {
@@ -69,7 +70,7 @@ BEGIN {
     media_seen = 0
     debug_seen = 0
     swagger_seen = 0
-    nginx_seen = 0
+    proxied_seen = 0
     cors_seen = 0
     resources_seen = 0
     in_prd = 0
@@ -133,12 +134,18 @@ BEGIN {
             swagger_seen = 1
             next
         }
-        if (nginx_mode == "true" && t ~ /^nginx[ \t]*=/) {
-            print "nginx = true"
-            nginx_seen = 1
+        if (t ~ /^proxied[ \t]*=/) {
+            print "proxied = " (proxied_mode == "true" ? "true" : "false")
+            proxied_seen = 1
             next
         }
-        if (t ~ /^nginx[ \t]*=/) nginx_seen = 1
+        # Deployments created before the rename still carry app.nginx; rewrite it
+        # so the backend reads the new key on its next restart.
+        if (t ~ /^nginx[ \t]*=/) {
+            print "proxied = " (proxied_mode == "true" ? "true" : "false")
+            proxied_seen = 1
+            next
+        }
         print line
         next
     }
@@ -155,7 +162,7 @@ END {
     if (sect == "cors" && !prd_done) flush_prd()
     if (!debug_seen) die("conf.toml has no [app] debug key")
     if (!swagger_seen) die("conf.toml has no [app] swagger key")
-    if (nginx_mode == "true" && !nginx_seen) die("conf.toml has no [app] nginx key")
+    if (proxied_mode == "true" && !proxied_seen) die("conf.toml has no [app] proxied key")
     if (!cors_seen) die("conf.toml has no [cors] section")
     if (media_url != "" && !media_seen && !resources_seen) die("conf.toml has no [resources] section")
 }

@@ -1932,7 +1932,7 @@ compose_webconf() {
 # Make the deployed conf.toml production-correct. Runs on every deploy (and
 # standalone via `webconf`), so a stale or append-only remote file cannot leave
 # the backend in debug mode, exposing the docs route, or trusting old origins:
-#   [app]       debug = false, swagger = false, nginx = true (when fronted)
+#   [app]       debug = false, swagger = false, proxied = true (when fronted)
 #   [resources] media-url = "https://<media>" (only when domain_media is set)
 #   [cors]      prd rebuilt (assets/patch-conf.awk)
 # The remote file is fetched first, patched locally, then uploaded back, so the
@@ -1954,22 +1954,22 @@ patch_conf_toml() {
     dd=$(domain_of "$ep")
     [ -n "$dd" ] && sites+=" $dd"
   done < <(endpoints)
-  local media_url="" nginx_mode=false
+  local media_url="" proxied_mode=false
   [ -n "$media_d" ] && media_url="https://$media_d"
-  [ "$web_server" != none ] && nginx_mode=true
-  awk -v media_url="$media_url" -v sites="${sites# }" -v nginx_mode="$nginx_mode" \
+  [ "$web_server" != none ] && proxied_mode=true
+  awk -v media_url="$media_url" -v sites="${sites# }" -v proxied_mode="$proxied_mode" \
     -f assets/patch-conf.awk "$tmp_dir/conf.toml" >"$tmp_dir/conf.toml.patched" || rc=$?
   if [ "$rc" -ne 0 ]; then
     error "conf.toml patch failed (see patch-conf above); fix $remote_conf and redeploy"
     return 1
   fi
   if cmp -s "$tmp_dir/conf.toml" "$tmp_dir/conf.toml.patched"; then
-    info "conf.toml already production-correct (debug/swagger off, nginx flag, cors.prd)"
+    info "conf.toml already production-correct (debug/swagger off, proxied flag, cors.prd)"
     return 0
   fi
   remote_util "$tmp_dir/conf.toml.patched" "$d" || return 1
   remote "mv $d/conf.toml.patched $d/conf.toml && chmod 600 $d/conf.toml" || return 1
-  info "conf.toml patched (debug/swagger off, nginx flag, media-url, cors.prd)"
+  info "conf.toml patched (debug/swagger off, proxied flag, media-url, cors.prd)"
 }
 
 # Install & reload the web server site config for the given kind (nginx|caddy).
@@ -2107,7 +2107,7 @@ webconf() {
   select_server "$2" || return 1
   install_webconf || return 1
   patch_conf_toml || return 1
-  warn "If conf.toml was patched (app.nginx/media-url), redeploy or restart the backend to apply."
+  warn "If conf.toml was patched (app.proxied/media-url), redeploy or restart the backend to apply."
 }
 
 # =============================================================================

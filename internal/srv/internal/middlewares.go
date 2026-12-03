@@ -62,9 +62,10 @@ func DebugMiddleware(c fiber.Ctx) error {
 	return &fext.Fail{Status: fiber.StatusForbidden}
 }
 
-// NginxMiddleware only allows access to the nginx
-func NginxMiddleware(c fiber.Ctx) bool {
-	return conf.App.Nginx
+// ProxiedMiddleware reports whether an external web server (nginx/caddy) serves
+// the static files, in which case the backend skips its own file middleware.
+func ProxiedMiddleware(c fiber.Ctx) bool {
+	return conf.App.Proxied
 }
 
 // SwaggerMiddleware only allows access to the swagger

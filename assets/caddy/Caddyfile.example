@@ -23,7 +23,7 @@ media.xxxx.com {
 
 # ── Alternatively, serve /media from the main site Caddyfile without a dedicated domain ──
 #
-# Requires conf.toml app.nginx = true (the backend skips its own /media static
+# Requires conf.toml app.proxied = true (the backend skips its own /media static
 # middleware and the web server takes over); root must be the parent of resources.media.
 #
 # www.example.com {
