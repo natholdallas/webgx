@@ -56,12 +56,12 @@ type AppConf struct {
 	CorsPrd []string
 
 	// database
-	// Required-ness is driver-dependent, so only the universally required fields
-	// carry a tag here; Validate checks host/credentials for server-based drivers.
+	// Required-ness is driver-dependent: host and port are required unless the
+	// driver is sqlite/sqlite3, while credentials stay optional.
 	DBName        string `cfg:"db.name" validate:"required"`
 	DBQuery       string
-	DBPort        string
-	DBHost        string
+	DBPort        string `cfg:"db.port" validate:"required_unless_oneof=DBDriver sqlite sqlite3"`
+	DBHost        string `cfg:"db.host" validate:"required_unless_oneof=DBDriver sqlite sqlite3"`
 	DBUsername    string
 	DBPassword    string
 	DBAutoMigrate bool
