@@ -2,7 +2,7 @@
 name = "webgx"
 port = "8080"
 debug = true    # enable debug
-proxied = false # behind nginx/caddy, which serves the static files
+nginx = false   # enable nginx
 body-limit = 20 # upload size limit (MB); keep >= resources.media-max-size and resources.media-avatar-max-size
 swagger = true  # enable swagger
 
@@ -57,7 +57,7 @@ web = "web/apps/usr/dist/public"
 log = "logs"
 cache = "webgx"
 media = "media"                  # local media storage dir
-media-route = "/media"           # same-origin URL route for media (proxied off)
+media-route = "/media"           # same-origin URL route for media (nginx off)
 media-url = ""                   # optional media CDN/domain base, e.g. https://media.example.com
 media-max-size = 10              # max single file upload size (MB)
 media-avatar-max-size = 2        # max avatar upload size (MB)

@@ -35,9 +35,8 @@ func newApp() *fiber.App {
 		AppName:      conf.App.Name,
 		ErrorHandler: fext.ErrorHandler,
 		BodyLimit:    conf.App.BodyLimit * 1024 * 1024,
-		// Only a loopback proxy (nginx/caddy or the bundled one) may set the
-		// client IP; a direct client cannot forge X-Forwarded-For for rate-limit
-		// buckets.
+		// Only a loopback proxy (the bundled nginx) may set the client IP;
+		// a direct client cannot forge X-Forwarded-For for rate-limit buckets.
 		ProxyHeader:        fiber.HeaderXForwardedFor,
 		TrustProxy:         true,
 		TrustProxyConfig:   fiber.TrustProxyConfig{Loopback: true},
@@ -76,10 +75,10 @@ func newApp() *fiber.App {
 	// Filesystem middleware last: an API path must never be answered by a file
 	// that happens to sit at the same route.
 	app.Use("/", static.New(conf.App.RWeb, static.Config{
-		Next: internal.ProxiedMiddleware,
+		Next: internal.NginxMiddleware,
 	}))
 	app.Use(conf.App.MediaRoute, static.New(conf.App.RMedia, static.Config{
-		Next: internal.ProxiedMiddleware,
+		Next: internal.NginxMiddleware,
 	}))
 	// SendFile, not static.New: static.New takes a root directory, so pointing it
 	// at a file made every request look for <file>/favicon.ico.

@@ -58,7 +58,7 @@ func newCheck(key, group string, enabled bool, values ...confValue) ConfCheck {
 // configChecks probes every optional feature in display order.
 func configChecks() []ConfCheck {
 	return []ConfCheck{
-		newCheck("app.proxied", "app", conf.App.Proxied),
+		newCheck("app.nginx", "app", conf.App.Nginx),
 		newCheck("app.swagger", "app", conf.App.Swagger),
 		newCheck("app.debug", "app", conf.App.Debug),
 		newCheck("security.jwt", "security", true,
