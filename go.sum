@@ -141,8 +141,8 @@ github.com/molecule-man/go-brrr v1.3.1 h1:EwaJUzRIlp/dFmIpzq4J17CA5Zi5OHo2vOGmu0
 github.com/molecule-man/go-brrr v1.3.1/go.mod h1:7ybW6/7gA3oKY45jOfVNjSJDtrr6ea4tzbsTkjmQDC4=
 github.com/natefinch/lumberjack v2.0.0+incompatible h1:4QJd3OLAMgj7ph+yZTuX13Ld4UpgHp07nNdFX7mqFfM=
 github.com/natefinch/lumberjack v2.0.0+incompatible/go.mod h1:Wi9p2TTF5DG5oU+6YfsmYQpsTIOm0B1VNzQg9Mw6nPk=
-github.com/natholdallas/natools4go v1.31.0 h1:20GxpsVPG6W4Wy8WsHLNRVlTEke/7MYPpa4tRUACN2E=
-github.com/natholdallas/natools4go v1.31.0/go.mod h1:hk9Comrq9VZGpVoaPovwPsh6SIL1iMZ4rXyyPIObYjQ=
+github.com/natholdallas/natools4go v1.33.0 h1:hO1Z0tShwYHyfcIdS3VRrOE5SaOMb2okqgM16jMAVww=
+github.com/natholdallas/natools4go v1.33.0/go.mod h1:hk9Comrq9VZGpVoaPovwPsh6SIL1iMZ4rXyyPIObYjQ=
 github.com/paulmach/orb v0.14.0 h1:GE96348pAD+JkRTp8z5YMiPd1lqUEcFIFGi20C2n5uM=
 github.com/paulmach/orb v0.14.0/go.mod h1:6scRWINywA2Jf05dcjOfLfxrUIMECvTSG2MVbRLxu/k=
 github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=

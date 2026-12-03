@@ -3,7 +3,7 @@ module webgx
 require (
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/natefinch/lumberjack v2.0.0+incompatible
-	github.com/natholdallas/natools4go v1.31.0
+	github.com/natholdallas/natools4go v1.33.0
 	github.com/redis/go-redis/v9 v9.24.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/shopspring/decimal v1.6.0
