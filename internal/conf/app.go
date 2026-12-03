@@ -146,19 +146,20 @@ func (a *AppConf) LogWriter() io.Writer {
 	return logWriter
 }
 
+type MkdirConf struct {
+	path string
+	mode os.FileMode
+}
+
 // MkdirAll creates the writable resource directories. Media is served
 // statically (0755); logs and cache stay private (0750). Chmod runs even when
 // the directory already exists so an inherited 0777 is tightened.
 func (a *AppConf) MkdirAll() error {
-	dirs := []struct {
-		path string
-		mode os.FileMode
-	}{
+	for _, d := range []MkdirConf{
 		{a.RMedia, 0o755},
 		{a.RLog, 0o750},
 		{a.RCache, 0o750},
-	}
-	for _, d := range dirs {
+	} {
 		if err := os.MkdirAll(d.path, d.mode); err != nil {
 			return fmt.Errorf("create %s: %w", d.path, err)
 		}
