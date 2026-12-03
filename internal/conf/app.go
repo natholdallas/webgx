@@ -33,17 +33,17 @@ type AppConf struct {
 	Debug     bool
 	Nginx     bool
 	Swagger   bool
-	BodyLimit int
+	BodyLimit int `cfg:"app.body-limit" validate:"gt=0"`
 
 	// jwt
-	AccessMinutes int    `validate:"required"`
-	RefreshHours  int    `validate:"required"`
-	SecretAdm     string `validate:"required,len=32"`
-	SecretUsr     string `validate:"required,len=32"`
+	AccessMinutes int    `cfg:"jwt.access-minutes" validate:"gt=0"`
+	RefreshHours  int    `cfg:"jwt.refresh-hours" validate:"gt=0"`
+	SecretAdm     string `cfg:"jwt.secret.adm" validate:"required,len=32"`
+	SecretUsr     string `cfg:"jwt.secret.usr" validate:"required,len=32"`
 
 	// log
-	LogFilename   string `validate:"required"`
-	LogMaxSize    int    `validate:"required"`
+	LogFilename   string `cfg:"log.filename" validate:"required"`
+	LogMaxSize    int    `cfg:"log.max-size" validate:"required"`
 	LogMaxBacks   int
 	LogMaxAge     int
 	LogCompress   bool
@@ -58,7 +58,7 @@ type AppConf struct {
 	// database
 	// Required-ness is driver-dependent, so only the universally required fields
 	// carry a tag here; Validate checks host/credentials for server-based drivers.
-	DBName        string `validate:"required"`
+	DBName        string `cfg:"db.name" validate:"required"`
 	DBQuery       string
 	DBPort        string
 	DBHost        string
@@ -66,24 +66,24 @@ type AppConf struct {
 	DBPassword    string
 	DBAutoMigrate bool
 	DBAutoCreate  bool
-	DBDriver      string `validate:"required"`
-	DBDsn         string `validate:"required"`
+	DBDriver      string `cfg:"db.driver" validate:"required"`
+	DBDsn         string
 
 	// redis
-	RedisHost  string `validate:"required"`
-	RedisPort  string `validate:"required"`
+	RedisHost  string `cfg:"redis.host" validate:"required"`
+	RedisPort  string `cfg:"redis.port" validate:"required"`
 	RedisIndex int
-	RedisAddr  string `validate:"required"`
+	RedisAddr  string
 
 	// resources
-	RWeb          string `validate:"required"`
-	RLog          string `validate:"required"`
-	RCache        string `validate:"required"`
-	RMedia        string `validate:"required"`
+	RWeb          string `cfg:"resources.web" validate:"required"`
+	RLog          string `cfg:"resources.log" validate:"required"`
+	RCache        string `cfg:"resources.cache" validate:"required"`
+	RMedia        string `cfg:"resources.media" validate:"required"`
 	MediaRoute    string
 	MediaURL      string
-	MediaMaxSize  int
-	AvatarMaxSize int
+	MediaMaxSize  int `cfg:"resources.media-max-size" validate:"gt=0"`
+	AvatarMaxSize int `cfg:"resources.media-avatar-max-size" validate:"gt=0"`
 
 	// oauth (google / telegram login)
 	OauthGoogleEnabled      bool
@@ -101,7 +101,7 @@ type AppConf struct {
 	SMTPFrom     string
 	SMTPPassword string
 	SMTPAddr     string
-	SMTPTLS      string
+	SMTPTLS      string `cfg:"smtp.tls" validate:"oneof=auto starttls ssl none"` // mirrors the SMTPTLS* constants
 
 	// wechat
 	WxSite            string

@@ -21,13 +21,14 @@ func Load() {
 }
 
 func Validate() {
+	// The `cfg` tag makes a failure name the conf.toml key the operator has to
+	// edit (e.g. smtp.tls) instead of the Go field.
 	vipers.MustValidate(Flag)
-	vipers.MustValidate(App)
-	switch App.SMTPTLS {
-	case SMTPTLSAuto, SMTPTLSStartTLS, SMTPTLSSSL, SMTPTLSNone:
-	default:
-		panic(fmt.Errorf("smtp.tls: unsupported value %q (want auto, starttls, ssl or none)", App.SMTPTLS))
-	}
+	vipers.MustValidate(App, "cfg")
+	// Host and port are driver-specific (sqlite needs neither). A
+	// `required_unless` tag takes field/value pairs only, so "required unless
+	// the driver is one of two names" would need one tag per name and would
+	// report the same key once per tag; keep this as one check, one message.
 	validateDatabase()
 	// The body limit caps the whole request, so it must fit the largest single
 	// file we accept; otherwise the upload is rejected before its own check.
@@ -36,21 +37,6 @@ func Validate() {
 			"app.body-limit (%d MB) must be >= resources.media-max-size and resources.media-avatar-max-size",
 			App.BodyLimit,
 		))
-	}
-	// These are used as sizes, durations and rate-limit windows. Zero or a
-	// negative value disables the guard silently (a zero TTL mints instantly
-	// expired tokens, a zero size cap rejects every upload), so refuse to boot.
-	positive := map[string]int{
-		"app.body-limit":                  App.BodyLimit,
-		"jwt.access-minutes":              App.AccessMinutes,
-		"jwt.refresh-hours":               App.RefreshHours,
-		"resources.media-max-size":        App.MediaMaxSize,
-		"resources.media-avatar-max-size": App.AvatarMaxSize,
-	}
-	for key, value := range positive {
-		if value <= 0 {
-			panic(fmt.Errorf("%s must be > 0", key))
-		}
 	}
 }
 
