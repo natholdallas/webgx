@@ -12,6 +12,7 @@
 - **Never modify submodule code.** Every path listed in `.gitmodules` — currently `web/packages/natholdallas` (separate repo) — is read-only: never edit, generate into, format, commit, or otherwise change files there, even if a task appears to need it. If a change there seems required, stop and **ask the user first**: state what must change, why, and the alternatives (workaround in this repo vs. editing the submodule), then wait for approval. Do not touch it as a side effect of an unrelated task.
 - **Never write `_ = expr`** to discard a value/error. Handle, log, or propagate it.
 - **Do not edit `main.sh` to add servers/apps.** Edit `deploy.conf`.
+- **Docs follow architecture:** any change that adds, moves, or removes packages, directories, or entrypoints (e.g. deleting a module, merging one into `main.go`) MUST update the project-structure/architecture sections of BOTH `README.md` and `README-CN.md` in the same change, keeping them in sync. `AGENTS.md` documents the repo for agents; it is never a substitute for the user-facing READMEs.
 - Order of operations: `init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
 
 ## Project map
@@ -27,8 +28,8 @@ Go backend (Fiber v3, module webgx → bin/backend)
 ├── internal/task               cron (rate sync 0:00/12:00)
 ├── internal/oauth              Google/Telegram
 ├── internal/client             WeChat/Google/Rate clients
-├── internal/mail               SMTP + templates
-└── internal/app                process lifecycle / wiring
+└── internal/mail               SMTP + templates
+main.go                        process lifecycle / wiring
 
 web/apps/usr    port 3000 — shadcn-vue + Tailwind + Tauri v2
 web/apps/adm    port 3001 — Vuetify 4 + Tailwind utilities + Tauri v2

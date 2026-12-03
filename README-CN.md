@@ -341,7 +341,7 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
 
 ```
 webgx/
-├── 📄 main.go                  # Backend entry point
+├── 📄 main.go                  # Backend entry point & process wiring
 ├── 📄 deploy.conf              # Deploy targets & domains (bash, gitignored)
 ├── 📄 conf.toml                # Local dev configuration (TOML, gitignored)
 ├── 📄 conf.server.toml         # Deployment configuration (TOML, gitignored)
@@ -351,8 +351,11 @@ webgx/
 │   │   ├── 📁 std/             #   Public endpoints (rate, webhook)
 │   │   ├── 📁 usr/             #   User endpoints (JWT)
 │   │   ├── 📁 adm/             #   Admin endpoints (JWT)
+│   │   ├── 📁 internal/        #   Shared handler helpers (errors, media, middleware)
 │   │   └── 📁 swg/             #   Scalar UI doc server
 │   ├── 📁 db/                  #  Database connection & models (GORM)
+│   ├── 📁 auth/                #  JWT auth & refresh-token rotation
+│   ├── 📁 oauth/               #  Google / Telegram sign-in
 │   ├── 📁 client/              #  External API clients (WeChat/Google/Rate)
 │   ├── 📁 task/                #  Scheduled tasks (cron: rate sync)
 │   ├── 📁 mail/                #  SMTP mailer + HTML templates
