@@ -13,6 +13,8 @@ import (
 	"webgx/internal/flag"
 	"webgx/internal/srv"
 	"webgx/internal/task"
+
+	"github.com/natholdallas/natools4go/flow"
 )
 
 // @title						webgx
@@ -22,8 +24,6 @@ import (
 // @in							header
 // @name						Authorization
 func main() {
-	// One-shot flags (--gensec, --db-*, --adm, ...) exit inside the flag
-	// helpers; only a normal boot reaches the HTTP server.
 	conf.Load()
 	flag.PreRun()
 	conf.Validate()
@@ -31,14 +31,9 @@ func main() {
 	db.Connect()
 	defer db.Close()
 	flag.Run()
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	schedule := task.Start()
 	defer func() { <-schedule.Stop().Done() }()
-
-	if err := srv.Run(ctx); err != nil {
-		panic(err)
-	}
+	flow.Must(srv.Run(ctx))
 }

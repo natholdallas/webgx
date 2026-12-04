@@ -24,13 +24,6 @@ import (
 // Run serves HTTP until ctx is cancelled and then shuts the listener down
 // gracefully. A failure to listen is returned to the caller.
 func Run(ctx context.Context) error {
-	return fext.Listen(newApp(), strs.ToStart(conf.App.Port, strs.Colon), fiber.ListenConfig{
-		GracefulContext: ctx,
-	})
-}
-
-// newApp builds the Fiber app: middleware first, then one group per API surface.
-func newApp() *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      conf.App.Name,
 		ErrorHandler: fext.ErrorHandler,
@@ -68,15 +61,10 @@ func newApp() *fiber.App {
 		// through AllowOriginsFunc above.
 		AllowCredentials: true,
 	}))
-	// Recover must come after each group's logger: a panic that unwinds past the
-	// logger skips the access-log line, so the panics used by the handler
-	// helpers (internal.Must*) are converted into ordinary returned errors
-	// inside it. recover.New() above stays as the outermost net for a panic in a
-	// middleware registered before these groups.
-	std.Setup(app.Group("/api/v1").Use(internal.Log("GEN"), fext.Recover()))
-	adm.Setup(app.Group("/adm/api/v1").Use(internal.Log("ADM"), fext.Recover()))
-	usr.Setup(app.Group("/usr/api/v1").Use(internal.Log("USR"), fext.Recover()))
-	swg.Setup(app.Group("/doc/api/v1").Use(internal.Log("DOC"), fext.Recover()))
+	std.Setup(app.Group("/api/v1").Use(internal.Log("GEN")))
+	adm.Setup(app.Group("/adm/api/v1").Use(internal.Log("ADM")))
+	usr.Setup(app.Group("/usr/api/v1").Use(internal.Log("USR")))
+	swg.Setup(app.Group("/doc/api/v1").Use(internal.Log("DOC")))
 	// Filesystem middleware last: an API path must never be answered by a file
 	// that happens to sit at the same route.
 	app.Use("/", static.New(conf.App.RWeb, static.Config{
@@ -90,5 +78,7 @@ func newApp() *fiber.App {
 	app.Get("/favicon.ico", func(c fiber.Ctx) error {
 		return c.SendFile("./assets/favicon.ico")
 	})
-	return app
+	return app.Listen(strs.ToStart(conf.App.Port, strs.Colon), fiber.ListenConfig{
+		GracefulContext: ctx,
+	})
 }
