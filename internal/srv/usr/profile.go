@@ -1,6 +1,7 @@
 package usr
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -19,17 +20,22 @@ import (
 
 type Profile struct {
 	orms.Model[uint]
-	Username       string  `json:"username"`
-	Avatar         string  `json:"avatar"`
-	GoogleEmail    *string `json:"googleEmail" extensions:"x-nullable"`
-	GoogleName     *string `json:"googleName" extensions:"x-nullable"`
-	GoogleAvatar   *string `json:"googleAvatar" extensions:"x-nullable"`
+	Username     string  `json:"username"`
+	Avatar       string  `json:"avatar"`
+	GoogleEmail  *string `json:"googleEmail" extensions:"x-nullable"`
+	GoogleName   *string `json:"googleName" extensions:"x-nullable"`
+	GoogleAvatar *string `json:"googleAvatar" extensions:"x-nullable"`
+	// The column tags are explicit: GORM's naming strategy turns the field name
+	// "GitHubEmail" into "git_hub_email", which does not match the model column.
+	GitHubEmail    *string `gorm:"column:github_email" json:"githubEmail" extensions:"x-nullable"`
+	GitHubName     *string `gorm:"column:github_name" json:"githubName" extensions:"x-nullable"`
+	GitHubAvatar   *string `gorm:"column:github_avatar" json:"githubAvatar" extensions:"x-nullable"`
 	TelegramName   *string `json:"telegramName" extensions:"x-nullable"`
 	TelegramAvatar *string `json:"telegramAvatar" extensions:"x-nullable"`
 } //	@name	UsrProfile
 
 // findProfile loads the profile projection for the given user ID.
-func findProfile(id string) (Profile, error) {
+func findProfile(id uint) (Profile, error) {
 	return orms.QM[Profile, db.User](db.Tx).First(id)
 }
 
@@ -46,8 +52,11 @@ func findProfile(id string) (Profile, error) {
 //	@Failure		404	{object}	Fail
 //	@Router			/usr/api/v1/profile/me [get]
 func FindProfile(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	v, err := findProfile(claims.ID)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	v, err := findProfile(uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
@@ -82,11 +91,19 @@ func UpdateProfile(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	claims := jwt.Claims(c)
-	if orms.Exists[db.User](db.Tx.Where("username = ? AND id <> ?", d.Username, claims.ID)) {
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	// UpdatesByID does not report a missing row, so an unknown ID would
+	// otherwise answer 200 for a profile that does not exist.
+	if !orms.Exists[db.User](db.Tx.Where("id = ?", uid)) {
+		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
+	}
+	if orms.Exists[db.User](db.Tx.Where("username = ? AND id <> ?", d.Username, uid)) {
 		return &fext.Fail{Code: internal.UpdateFailed, Status: fiber.StatusConflict, Message: "username already exists"}
 	}
-	if err := orms.UpdatesByID[db.User](db.Tx, claims.ID, map[string]any{
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, map[string]any{
 		"username": d.Username,
 	}); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
@@ -112,10 +129,9 @@ func UpdateProfile(c fiber.Ctx) error {
 //	@Failure		500		{object}	Fail
 //	@Router			/usr/api/v1/profile/avatar [post]
 func UploadAvatar(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	uid := strs.ParseUint[uint](claims.ID)
-	if uid == 0 {
-		return &fext.Fail{Status: fiber.StatusUnauthorized}
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
 	}
 	file, err := internal.ParseUploadFile(c)
 	if err != nil {
@@ -140,8 +156,8 @@ func UploadAvatar(c fiber.Ctx) error {
 	}
 	// Drop the previous file only after the new URL is committed, otherwise a
 	// failed update would leave the account without an avatar.
-	internal.RemoveMediaByURL(uid, old.Avatar)
-	p, err := findProfile(claims.ID)
+	internal.RemoveMediaByURL(old.Avatar, uid)
+	p, err := findProfile(uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
@@ -162,10 +178,9 @@ func UploadAvatar(c fiber.Ctx) error {
 //	@Failure		500	{object}	Fail
 //	@Router			/usr/api/v1/profile/avatar [delete]
 func DeleteAvatar(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	uid := strs.ParseUint[uint](claims.ID)
-	if uid == 0 {
-		return &fext.Fail{Status: fiber.StatusUnauthorized}
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
 	}
 	old, err := orms.First[db.User](db.Tx, uid)
 	if err != nil {
@@ -176,9 +191,9 @@ func DeleteAvatar(c fiber.Ctx) error {
 		if uerr := orms.UpdatesByID[db.User](db.Tx, uid, map[string]any{"avatar": ""}); uerr != nil {
 			return &fext.Fail{Code: internal.UpdateFailed, System: uerr}
 		}
-		internal.RemoveMediaByURL(uid, old.Avatar)
+		internal.RemoveMediaByURL(old.Avatar, uid)
 	}
-	p, err := findProfile(claims.ID)
+	p, err := findProfile(uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
@@ -210,8 +225,11 @@ func ResetPassword(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	claims := jwt.Claims(c)
-	v, err := orms.First[db.User](db.Tx, "id = ?", claims.ID)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	v, err := orms.First[db.User](db.Tx, "id = ?", uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.OperationFailed, Message: "incorrect old password"}
 	}
@@ -222,11 +240,11 @@ func ResetPassword(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	if err := orms.UpdatesByID[db.User](db.Tx, claims.ID, map[string]any{"password": hash}); err != nil {
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, map[string]any{"password": hash}); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
 	}
 	// A password change must invalidate every existing session.
-	if err := auth.Usr.RevokeAll(claims.ID); err != nil {
+	if err := auth.Usr.RevokeAll(strs.FormatUint(uid)); err != nil {
 		log.Warn("revoke refresh tokens: ", err)
 	}
 	return nil
@@ -262,15 +280,67 @@ func BindGoogle(c fiber.Ctx) error {
 	if !user.VerifiedEmail {
 		return &fext.Fail{Code: internal.OauthFailed, Message: "google email not verified"}
 	}
-	claims := jwt.Claims(c)
-	if v, ferr := db.FindUserByGoogle(db.Tx, user.Email); ferr == nil && v.ID != strs.ParseUint[uint](claims.ID) {
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	if v, ferr := db.FindUserByGoogle(db.Tx, user.Email); ferr == nil && v.ID != uid {
 		return &fext.Fail{Code: internal.OperationFailed, Message: "google account already bound to another user"}
 	}
-	if err := orms.UpdatesByID[db.User](db.Tx, claims.ID, map[string]any{
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, map[string]any{
 		"google_email":  user.Email,
 		"google_name":   user.Name,
 		"google_avatar": user.Picture,
 	}); err != nil {
+		return &fext.Fail{Code: internal.UpdateFailed, System: err}
+	}
+	return nil
+}
+
+// BindGitHub godoc
+//
+//	@Summary		Bind GitHub account
+//	@Description	Bind the GitHub account from the given OAuth code to the current user
+//	@Tags			usrProfile
+//	@ID				usrBindGitHub
+//	@Accept			json
+//	@Produce		json
+//	@Security		ApiKeyAuth
+//	@Param			body	body	GitHubAuthIn	true	"GitHub OAuth code"
+//	@Success		200
+//	@Failure		400	{object}	Fail
+//	@Failure		401	{object}	Fail
+//	@Failure		500	{object}	Fail
+//	@Router			/usr/api/v1/profile/bind/github [put]
+func BindGitHub(c fiber.Ctx) error {
+	d, err := fext.BodyVarser[GitHubAuthIn](c)
+	if err != nil {
+		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	user, err := oauth.GitHubExchange(d.Code)
+	if err != nil {
+		return &fext.Fail{Code: internal.OauthFailed, Status: fiber.StatusBadRequest, System: err}
+	}
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	id := strconv.FormatInt(user.ID, 10)
+	if v, ferr := db.FindUserByGitHub(db.Tx, id); ferr == nil && v.ID != uid {
+		return &fext.Fail{Code: internal.OperationFailed, Message: "github account already bound to another user"}
+	}
+	values := map[string]any{"github_id": id}
+	put := func(column, value string) {
+		if value == "" {
+			values[column] = gorm.Expr("NULL")
+		} else {
+			values[column] = value
+		}
+	}
+	put("github_name", user.Name)
+	put("github_avatar", user.AvatarURL)
+	put("github_email", user.Email)
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, values); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
 	}
 	return nil
@@ -299,12 +369,15 @@ func BindTelegram(c fiber.Ctx) error {
 	if err = oauth.CheckTelegramAuth(&d); err != nil {
 		return &fext.Fail{Code: internal.OauthFailed, Status: fiber.StatusBadRequest, System: err}
 	}
-	claims := jwt.Claims(c)
-	if v, ferr := db.FindUserByTelegram(db.Tx, d.ID); ferr == nil && v.ID != strs.ParseUint[uint](claims.ID) {
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	if v, ferr := db.FindUserByTelegram(db.Tx, d.ID); ferr == nil && v.ID != uid {
 		return &fext.Fail{Code: internal.OperationFailed, Message: "telegram account already bound to another user"}
 	}
 	name := strings.TrimSpace(d.FirstName + " " + d.LastName)
-	if err := orms.UpdatesByID[db.User](db.Tx, claims.ID, map[string]any{
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, map[string]any{
 		"telegram_id":     d.ID,
 		"telegram_name":   name,
 		"telegram_avatar": d.PhotoURL,
@@ -317,12 +390,12 @@ func BindTelegram(c fiber.Ctx) error {
 // UnbindPlatform godoc
 //
 //	@Summary		Unbind a login platform
-//	@Description	Remove the Google or Telegram binding from the current user
+//	@Description	Remove the Google, GitHub or Telegram binding from the current user
 //	@Tags			usrProfile
 //	@ID				usrUnbindPlatform
 //	@Produce		json
 //	@Security		ApiKeyAuth
-//	@Param			platform	path	string	true	"Platform: google or telegram"
+//	@Param			platform	path	string	true	"Platform: google, github or telegram"
 //	@Success		200
 //	@Failure		400	{object}	Fail
 //	@Failure		401	{object}	Fail
@@ -334,6 +407,8 @@ func UnbindPlatform(c fiber.Ctx) error {
 	switch platform {
 	case "google":
 		cols = []string{"google_email", "google_name", "google_avatar"}
+	case "github":
+		cols = []string{"github_id", "github_name", "github_avatar", "github_email"}
 	case "telegram":
 		cols = []string{"telegram_id", "telegram_name", "telegram_avatar"}
 	default:
@@ -343,8 +418,11 @@ func UnbindPlatform(c fiber.Ctx) error {
 	for _, col := range cols {
 		values[col] = gorm.Expr("NULL")
 	}
-	claims := jwt.Claims(c)
-	if err := orms.UpdatesByID[db.User](db.Tx, claims.ID, values); err != nil {
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	if err := orms.UpdatesByID[db.User](db.Tx, uid, values); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
 	}
 	return nil

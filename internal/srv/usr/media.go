@@ -6,7 +6,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/natholdallas/natools4go/fext"
 	"github.com/natholdallas/natools4go/orms"
-	"github.com/natholdallas/natools4go/strs"
 
 	"webgx/internal/db"
 	"webgx/internal/srv/internal"
@@ -44,9 +43,12 @@ func ListMedia(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	claims := jwt.Claims(c)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
 	v := orms.QE[db.Media](db.Tx).
-		Where("user_id = ?", claims.ID).
+		Where("user_id = ?", uid).
 		Scopes(q.Sorter.Scope).
 		IPaginate(q.Pagination)
 	return c.JSON(v)
@@ -74,12 +76,15 @@ func UploadMedia(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	claims := jwt.Claims(c)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
 	kind := internal.Kind(strings.ToLower(c.FormValue("kind")))
 	if kind == "" {
 		kind = internal.KindOf(file.Filename)
 	}
-	v, err := internal.SaveFile(c, file, kind, strs.ParseUint[uint](claims.ID))
+	v, err := internal.SaveFile(c, file, kind, uid)
 	if err != nil {
 		return err
 	}
@@ -108,12 +113,15 @@ func RemoveMedia(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	claims := jwt.Claims(c)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
 	v, err := orms.First[db.Media](db.Tx, id)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
-	if v.UserID != strs.ParseUint[uint](claims.ID) {
+	if v.UserID != uid {
 		return &fext.Fail{Status: fiber.StatusForbidden}
 	}
 	if internal.AvatarInUse(v.URL) {

@@ -26,8 +26,11 @@ import (
 //	@Failure		404	{object}	Fail
 //	@Router			/adm/api/v1/profile/me [get]
 func FindProfile(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	v, err := orms.First[db.Admin](db.Tx, claims.ID)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	v, err := orms.First[db.Admin](db.Tx, uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
@@ -59,11 +62,17 @@ func UpdateProfile(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	claims := jwt.Claims(c)
-	if orms.Exists[db.Admin](db.Tx.Where("username = ? AND id <> ?", d.Username, claims.ID)) {
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	if err := ensureAdmin(uid); err != nil {
+		return err
+	}
+	if orms.Exists[db.Admin](db.Tx.Where("username = ? AND id <> ?", d.Username, uid)) {
 		return &fext.Fail{Code: internal.UpdateFailed, Status: fiber.StatusConflict, Message: "username already exists"}
 	}
-	if err := orms.UpdatesByID[db.Admin](db.Tx, claims.ID, map[string]any{
+	if err := orms.UpdatesByID[db.Admin](db.Tx, uid, map[string]any{
 		"username": d.Username,
 	}); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
@@ -96,8 +105,11 @@ func ResetPassword(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	claims := jwt.Claims(c)
-	v, err := orms.First[db.Admin](db.Tx, "id = ?", claims.ID)
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
+	}
+	v, err := orms.First[db.Admin](db.Tx, "id = ?", uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.OperationFailed, Message: "incorrect old password"}
 	}
@@ -108,11 +120,11 @@ func ResetPassword(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
 	}
-	if err := orms.UpdatesByID[db.Admin](db.Tx, claims.ID, map[string]any{"password": hash}); err != nil {
+	if err := orms.UpdatesByID[db.Admin](db.Tx, uid, map[string]any{"password": hash}); err != nil {
 		return &fext.Fail{Code: internal.UpdateFailed, System: err}
 	}
 	// A password change must invalidate every existing session.
-	if err := auth.Adm.RevokeAll(claims.ID); err != nil {
+	if err := auth.Adm.RevokeAll(strs.FormatUint(uid)); err != nil {
 		log.Warn("revoke refresh tokens: ", err)
 	}
 	return nil
@@ -141,16 +153,17 @@ func findAdmin(id uint) (db.Admin, error) {
 //	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/profile/avatar [post]
 func UploadAvatar(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	uid := strs.ParseUint[uint](claims.ID)
-	if uid == 0 {
-		return &fext.Fail{Status: fiber.StatusUnauthorized}
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
 	}
 	file, err := internal.ParseUploadFile(c)
 	if err != nil {
 		return err
 	}
-	v, err := internal.SaveAvatar(c, file, uid)
+	// Admin uploads belong to the system namespace (user_id=0) so they never
+	// mix with a user's media rows when an admin and a user share the same ID.
+	v, err := internal.SaveAvatar(c, file, 0)
 	if err != nil {
 		return err
 	}
@@ -168,8 +181,9 @@ func UploadAvatar(c fiber.Ctx) error {
 		return &fext.Fail{Code: internal.UpdateFailed, System: uerr}
 	}
 	// Drop the previous file only after the new URL is committed, otherwise a
-	// failed update would leave the account without an avatar.
-	internal.RemoveMediaByURL(uid, old.Avatar)
+	// failed update would leave the account without an avatar. The admin ID is
+	// passed as well to clear rows written before avatars moved to user_id=0.
+	internal.RemoveMediaByURL(old.Avatar, 0, uid)
 	p, err := findAdmin(uid)
 	if err != nil {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
@@ -191,10 +205,9 @@ func UploadAvatar(c fiber.Ctx) error {
 //	@Failure		500	{object}	Fail
 //	@Router			/adm/api/v1/profile/avatar [delete]
 func DeleteAvatar(c fiber.Ctx) error {
-	claims := jwt.Claims(c)
-	uid := strs.ParseUint[uint](claims.ID)
-	if uid == 0 {
-		return &fext.Fail{Status: fiber.StatusUnauthorized}
+	uid, err := internal.ClaimsID(&jwt, c)
+	if err != nil {
+		return err
 	}
 	old, err := findAdmin(uid)
 	if err != nil {
@@ -205,7 +218,7 @@ func DeleteAvatar(c fiber.Ctx) error {
 		if uerr := orms.UpdatesByID[db.Admin](db.Tx, uid, map[string]any{"avatar": ""}); uerr != nil {
 			return &fext.Fail{Code: internal.UpdateFailed, System: uerr}
 		}
-		internal.RemoveMediaByURL(uid, old.Avatar)
+		internal.RemoveMediaByURL(old.Avatar, 0, uid)
 	}
 	p, err := findAdmin(uid)
 	if err != nil {

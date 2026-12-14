@@ -101,6 +101,15 @@ func (s *AdminIn) Get() (*db.Admin, error) {
 	}, nil
 }
 
+// ensureAdmin reports a 404 for an ID that has no row. orms.UpdatesByID does not
+// inspect RowsAffected, so without this an update of a missing admin answers 200.
+func ensureAdmin(id uint) error {
+	if !orms.Exists[db.Admin](db.Tx.Where("id = ?", id)) {
+		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
+	}
+	return nil
+}
+
 // CreateAdmin godoc
 //
 //	@Summary		Create Admin
@@ -149,6 +158,7 @@ func CreateAdmin(c fiber.Ctx) error {
 //	@Success		200
 //	@Failure		400	{object}	Fail
 //	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
 //	@Failure		409	{object}	Fail
 //	@Failure		500	{object}	Fail
 //	@Router			/adm/api/v1/admin/{id} [put]
@@ -160,6 +170,9 @@ func UpdateAdmin(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[AdminUpdateIn](c)
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	if err := ensureAdmin(id); err != nil {
+		return err
 	}
 	if orms.Exists[db.Admin](db.Tx.Where("username = ? AND id <> ?", d.Username, id)) {
 		return &fext.Fail{Code: internal.UpdateFailed, Status: fiber.StatusConflict, Message: "username already exists"}
@@ -204,7 +217,7 @@ func RemoveAdmin(c fiber.Ctx) error {
 	if affected == 0 {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
-	internal.RemoveMediaByURL(id, v.Avatar)
+	internal.RemoveMediaByURL(v.Avatar, 0, id)
 	if err := auth.Adm.RevokeAll(strs.FormatUint(id)); err != nil {
 		log.Warn("revoke refresh tokens: ", err)
 	}
@@ -235,6 +248,7 @@ type ResetAdminPasswordOut struct {
 //	@Success		200		{object}	ResetAdminPasswordOut
 //	@Failure		400		{object}	Fail
 //	@Failure		401		{object}	Fail
+//	@Failure		404		{object}	Fail
 //	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/admin/{id}/reset-password [post]
 func ResetAdminPassword(c fiber.Ctx) error {
@@ -245,6 +259,9 @@ func ResetAdminPassword(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[TargetPasswordIn](c)
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	if cerr := ensureAdmin(id); cerr != nil {
+		return cerr
 	}
 	plain := d.Password
 	if plain == "" {

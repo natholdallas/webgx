@@ -6,6 +6,23 @@ import (
 	"github.com/natholdallas/natools4go/strs"
 )
 
+// ClaimsID returns the authenticated subject as a non-zero uint.
+//
+// A bare string claim must never reach GORM as a condition: a non-numeric
+// subject is compiled as an inline WHERE clause and an empty one drops the
+// condition entirely, so both would silently widen the query.
+func ClaimsID(j *fext.JWT, c fiber.Ctx) (uint, error) {
+	claims := j.Claims(c)
+	if claims == nil {
+		return 0, &fext.Fail{Status: fiber.StatusUnauthorized}
+	}
+	v, err := strs.ParseUintE[uint](claims.ID)
+	if err != nil || v == 0 {
+		return 0, &fext.Fail{Status: fiber.StatusUnauthorized}
+	}
+	return v, nil
+}
+
 // ParseID parses a numeric route parameter into uint.
 //
 // Handlers must never hand c.Params("id") straight to orms.First/Delete: GORM

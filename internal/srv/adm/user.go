@@ -2,6 +2,7 @@ package adm
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
@@ -101,6 +102,15 @@ func FindUser(c fiber.Ctx) error {
 	return c.JSON(v)
 }
 
+// ensureUser reports a 404 for an ID that has no row. orms.UpdatesByID does not
+// inspect RowsAffected, so without this an update of a missing user answers 200.
+func ensureUser(id uint) error {
+	if !orms.Exists[db.User](db.Tx.Where("id = ?", id)) {
+		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
+	}
+	return nil
+}
+
 // CreateUser godoc
 //
 //	@Summary		Create User
@@ -149,6 +159,7 @@ func CreateUser(c fiber.Ctx) error {
 //	@Success		200
 //	@Failure		400	{object}	Fail
 //	@Failure		401	{object}	Fail
+//	@Failure		404	{object}	Fail
 //	@Failure		409	{object}	Fail
 //	@Failure		500	{object}	Fail
 //	@Router			/adm/api/v1/user/{id} [put]
@@ -160,6 +171,9 @@ func UpdateUser(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[UserUpdateIn](c)
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	if err := ensureUser(id); err != nil {
+		return err
 	}
 	if orms.Exists[db.User](db.Tx.Where("username = ? AND id <> ?", d.Username, id)) {
 		return &fext.Fail{Code: internal.UpdateFailed, Status: fiber.StatusConflict, Message: "username already exists"}
@@ -204,6 +218,12 @@ func RemoveUser(c fiber.Ctx) error {
 	if affected == 0 {
 		return &fext.Fail{Code: internal.RecordNotFound, Status: fiber.StatusNotFound}
 	}
+	// Admin avatars live in the system namespace (user_id=0), so a shared URL
+	// must survive deleting a user whose ID collides with the uploader's.
+	adminAvatars, perr := orms.PluckStrings[db.Admin](db.Tx, "avatar")
+	if perr != nil {
+		log.Warn("list admin avatars: ", perr)
+	}
 	// Uploads outlive the user row otherwise: every file would stay on disk with
 	// no row pointing at it. RemoveMediaByURL below covers the avatar case where
 	// no owning row exists.
@@ -211,12 +231,17 @@ func RemoveUser(c fiber.Ctx) error {
 		log.Warn("find user media: ", ferr)
 	} else {
 		for _, m := range media {
+			if m.URL != "" && slices.Contains(adminAvatars, m.URL) {
+				continue
+			}
 			if rerr := db.RemoveByID(db.Tx, m.ID); rerr != nil {
 				log.Warn("remove user media: ", rerr)
 			}
 		}
 	}
-	internal.RemoveMediaByURL(id, v.Avatar)
+	if !slices.Contains(adminAvatars, v.Avatar) {
+		internal.RemoveMediaByURL(v.Avatar, id)
+	}
 	if err := auth.Usr.RevokeAll(strs.FormatUint(id)); err != nil {
 		log.Warn("revoke refresh tokens: ", err)
 	}
@@ -241,6 +266,7 @@ type ResetUserPasswordOut struct {
 //	@Success		200		{object}	ResetUserPasswordOut
 //	@Failure		400		{object}	Fail
 //	@Failure		401		{object}	Fail
+//	@Failure		404		{object}	Fail
 //	@Failure		500		{object}	Fail
 //	@Router			/adm/api/v1/user/{id}/reset-password [post]
 func ResetUserPassword(c fiber.Ctx) error {
@@ -251,6 +277,9 @@ func ResetUserPassword(c fiber.Ctx) error {
 	d, err := fext.BodyVarser[TargetPasswordIn](c)
 	if err != nil {
 		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	if cerr := ensureUser(id); cerr != nil {
+		return cerr
 	}
 	plain := d.Password
 	if plain == "" {

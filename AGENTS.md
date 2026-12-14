@@ -15,6 +15,8 @@
 - **Docs follow architecture:** any change that adds, moves, or removes packages, directories, or entrypoints (e.g. deleting a module, merging one into `main.go`) MUST update the project-structure/architecture sections of BOTH `README.md` and `README-CN.md` in the same change, keeping them in sync. `AGENTS.md` documents the repo for agents; it is never a substitute for the user-facing READMEs.
 - Order of operations: `init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
 
+- **This is a template repository.** Exported helpers and whole packages that no in-repo code currently calls are intentional downstream extension points and must not be deleted as "dead code". This includes `internal/mail`, the unused WeChat login helpers in `internal/client/wechat.go`, `db.SysConf`, `oauth.GoogleAuthURL`, `internal.DebugMiddleware`, `db.FindRateByBaseCodeAndCode`, and the unused code constants in `internal/srv/internal/txtcode.go`. Add new features beside them; remove code only when the user explicitly asks for that removal.
+
 ## Project map
 
 ```
@@ -26,8 +28,8 @@ Go backend (Fiber v3, module webgx → bin/backend)
 ├── internal/auth               JWT + refresh rotation
 ├── internal/flag               CLI flags and scripts
 ├── internal/task               cron (rate sync 0:00/12:00)
-├── internal/oauth              Google/Telegram
-├── internal/client             WeChat/Google/Rate clients
+├── internal/oauth              Google/GitHub/Telegram
+├── internal/client             WeChat/Google/GitHub/Rate clients
 └── internal/mail               SMTP + templates
 main.go                        process lifecycle / wiring
 
@@ -151,8 +153,8 @@ func ListUser(c fiber.Ctx) error {
 
 ### Media / OAuth / conf / tasks
 
-- Media: `internal.ParseUploadFile(c)` → `internal.SaveFile(c, file, kind, userID)`. `kind` is `image`/`video`/`file` (default `file`), validated by extension + MIME sniffing (`KindFile` rejects XSS-capable types). Files land at `<RMedia>/<YYYY>/<MM>/<rands.Char(20)><ext>`; `URL = conf.App.MediaBase() + "/" + path`. Failed DB write deletes the file; `Media.AfterDelete` deletes on row removal.
-- OAuth: Google exchange (`oauth.GoogleExchange`) provisions on `ErrRecordNotFound`; Telegram Login Widget payload is verified by `oauth.CheckTelegramAuth` (HMAC + 5-minute freshness). Bind/unbind lives under `/usr/api/v1/profile/bind/...` and clears columns with `gorm.Expr("NULL")`.
+- Media: `internal.ParseUploadFile(c)` → `internal.SaveFile(c, file, kind, userID)`. `kind` is `image`/`video`/`file` (default `file`), validated by extension + MIME sniffing (`KindFile` rejects XSS-capable types). Files land at `<RMedia>/<YYYY>/<MM>/<rands.Char(20)><ext>`; `URL = conf.App.MediaBase() + "/" + path`. Failed DB write deletes the file; `Media.AfterDelete` deletes on row removal. Admin-uploaded media (including admin avatars) uses `user_id=0`; user uploads carry the user ID.
+- OAuth: Google and GitHub exchange (`oauth.GoogleExchange` / `oauth.GitHubExchange`) provision on `ErrRecordNotFound`; Telegram Login Widget payload is verified by `oauth.CheckTelegramAuth` (HMAC + 5-minute freshness). Bind/unbind lives under `/usr/api/v1/profile/bind/...` and clears columns with `gorm.Expr("NULL")`.
 - Config: everything via `conf.App`; Viper keys map dotted paths (`db.name`). `conf` `init()` loads flags + app config at import time, before `main()`; `Validate()` enforces required keys. Hot reload via `vipers.Watch(conf.Reload, db.Reload)`.
 - Tasks: six-field cron (seconds first), e.g. `"0 0 0,12 * * ?"`. Rate sync fetches externally first, then one transaction does `DELETE FROM rates` + inserts. **Use `DELETE`, never `TRUNCATE`** (DDL implicit commit breaks the transaction).
 

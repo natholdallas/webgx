@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -93,6 +94,10 @@ type AppConf struct {
 	OauthGoogleClientID     string
 	OauthGoogleClientSecret string
 	OauthGoogleRedirectURI  string
+	OauthGitHubEnabled      bool
+	OauthGitHubClientID     string
+	OauthGitHubClientSecret string
+	OauthGitHubRedirectURI  string
 	OauthTelegramEnabled    bool
 	OauthTelegramBotToken   string
 	OauthTelegramBotName    string
@@ -210,6 +215,7 @@ func LoadApp() {
 	App.LogLevelGorm = glog.LogLevel(vipers.Get("loglevel.gorm", int(glog.Warn)))
 	App.CorsDev = vipers.StringSlice("cors.dev")
 	App.CorsPrd = vipers.StringSlice("cors.prd")
+	App.XDG = vipers.Get("resources.xdg", true)
 	App.RWeb = strs.TrimEnd(vipers.String("resources.web"), strs.Slash)
 	App.RLog = strs.TrimEnd(vipers.Get("resources.log", "log"), strs.Slash)
 	App.RCache = strs.TrimEnd(vipers.String("resources.cache"), strs.Slash)
@@ -222,6 +228,10 @@ func LoadApp() {
 	App.OauthGoogleClientID = vipers.String("oauth.google.client-id")
 	App.OauthGoogleClientSecret = vipers.String("oauth.google.client-secret")
 	App.OauthGoogleRedirectURI = vipers.String("oauth.google.redirect-uri")
+	App.OauthGitHubEnabled = vipers.Get("oauth.github.enabled", false)
+	App.OauthGitHubClientID = vipers.String("oauth.github.client-id")
+	App.OauthGitHubClientSecret = vipers.String("oauth.github.client-secret")
+	App.OauthGitHubRedirectURI = vipers.String("oauth.github.redirect-uri")
 	App.OauthTelegramEnabled = vipers.Get("oauth.telegram.enabled", false)
 	App.OauthTelegramBotToken = vipers.String("oauth.telegram.bot-token")
 	App.OauthTelegramBotName = vipers.String("oauth.telegram.bot-username")
@@ -230,7 +240,8 @@ func LoadApp() {
 	App.SMTPUsername = vipers.String("smtp.username")
 	App.SMTPFrom = vipers.String("smtp.from")
 	App.SMTPPassword = vipers.String("smtp.password")
-	App.SMTPAddr = fmt.Sprintf("%s:%d", App.SMTPHost, App.SMTPPort)
+	// JoinHostPort brackets an IPv6 host; "%s:%d" would produce fe80::1:465.
+	App.SMTPAddr = net.JoinHostPort(App.SMTPHost, strconv.Itoa(App.SMTPPort))
 	App.SMTPTLS = strings.ToLower(strings.TrimSpace(vipers.Get("smtp.tls", SMTPTLSAuto)))
 	App.DBName = vipers.String("db.name")
 	App.DBPort = vipers.String("db.port")
@@ -264,7 +275,6 @@ func LoadApp() {
 	// xdg support: when resources.xdg is on, log/cache/media are derived from
 	// the XDG base dirs under app.name and the resources.{log,cache,media}
 	// keys are ignored. The systemd unit provides the bases explicitly.
-	App.XDG = vipers.Get("resources.xdg", true)
 	if App.XDG {
 		App.RLog = filepath.Join(xdg.StateHome, App.Name, "log")
 		App.RCache = filepath.Join(xdg.CacheHome, App.Name)

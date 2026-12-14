@@ -15,13 +15,13 @@ import (
 // and served through the configured media base URL (route or domain).
 type Media struct {
 	orms.Model[uint]
-	Name   string `gorm:"column:name;size:256;comment:Original filename" json:"name"`             // Original filename
-	Path   string `gorm:"column:path;size:255;not null;unique;comment:Relative path" json:"path"` // Relative path under the media dir
-	URL    string `gorm:"column:url;size:512;comment:Public URL" json:"url"`                      // Public URL (media base + path)
-	MIME   string `gorm:"column:mime;size:64;comment:MIME type" json:"mime"`                      // MIME type
-	Kind   string `gorm:"column:kind;size:16;comment:Media kind image/video/file" json:"kind"`    // Media kind
-	Size   int64  `gorm:"column:size;comment:Byte size" json:"size"`                              // Byte size
-	UserID uint   `gorm:"column:user_id;comment:Owner user ID (0=system)" json:"user_id"`         // Owner user ID (0=system)
+	Name   string `gorm:"column:name;size:256;comment:Original filename" json:"name"`                          // Original filename
+	Path   string `gorm:"column:path;size:255;not null;unique;comment:Relative path" json:"path"`              // Relative path under the media dir
+	URL    string `gorm:"column:url;size:512;comment:Public URL" json:"url"`                                   // Public URL (media base + path)
+	MIME   string `gorm:"column:mime;size:64;comment:MIME type" json:"mime"`                                   // MIME type
+	Kind   string `gorm:"column:kind;size:16;comment:Media kind image/video/file" json:"kind"`                 // Media kind
+	Size   int64  `gorm:"column:size;comment:Byte size" json:"size"`                                           // Byte size
+	UserID uint   `gorm:"column:user_id;index;comment:Owner user ID (0=system/admin-uploaded)" json:"user_id"` // Owner user ID (0=system/admin-uploaded)
 } //	@name	Media
 
 // AfterDelete removes the physical file when the record is deleted.

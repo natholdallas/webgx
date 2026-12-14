@@ -2,6 +2,7 @@ package usr
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -14,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"webgx/internal/auth"
+	"webgx/internal/client"
 	"webgx/internal/db"
 	"webgx/internal/oauth"
 	"webgx/internal/srv/internal"
@@ -86,12 +88,16 @@ func Refresh(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.SignInFailed, Status: fiber.StatusUnauthorized, Message: "invalid refresh token"}
 	}
+	uid, err := strs.ParseUintE[uint](userID)
+	if err != nil || uid == 0 {
+		return &fext.Fail{Code: internal.SignInFailed, Status: fiber.StatusUnauthorized}
+	}
 	p, err := auth.Usr.GenPair(userID)
 	if err != nil {
 		return &fext.Fail{Status: fiber.StatusInternalServerError, System: err}
 	}
 	auth.Usr.SetRefreshCookie(c, p.RefreshToken)
-	return c.JSON(Auth{strs.ParseUint[uint](userID), p.AccessToken})
+	return c.JSON(Auth{uid, p.AccessToken})
 }
 
 // Logout godoc
@@ -119,6 +125,10 @@ func Logout(c fiber.Ctx) error {
 type GoogleAuthIn struct {
 	Code string `json:"code" validate:"required"`
 } //	@name	UsrGoogleAuthIn
+
+type GitHubAuthIn struct {
+	Code string `json:"code" validate:"required"`
+} //	@name	UsrGitHubAuthIn
 
 // SignInGoogle godoc
 //
@@ -154,6 +164,50 @@ func SignInGoogle(c fiber.Ctx) error {
 	v, err := db.FindUserByGoogle(db.Tx, user.Email)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		v, err = createGoogleUser(user.Email, user.Name, user.Picture)
+		if err != nil {
+			return &fext.Fail{Code: internal.CreateFailed, System: err}
+		}
+	} else if err != nil {
+		return &fext.Fail{Code: internal.OperationFailed, System: err}
+	}
+	p, err := auth.Usr.GenPair(strs.FormatUint(v.ID))
+	if err != nil {
+		return &fext.Fail{Status: fiber.StatusInternalServerError, System: err}
+	}
+	auth.Usr.SetRefreshCookie(c, p.RefreshToken)
+	return c.JSON(Auth{v.ID, p.AccessToken})
+}
+
+// SignInGitHub godoc
+//
+//	@Summary		Sign in with GitHub
+//	@Description	Exchange a GitHub OAuth code for an access/refresh token pair.
+//	@Description	Creates an account automatically when no user is bound to the GitHub ID.
+//	@Tags			usrAuth
+//	@ID				usrSignInGitHub
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		GitHubAuthIn	true	"GitHub OAuth code"
+//	@Success		200		{object}	Auth
+//	@Failure		400		{object}	Fail
+//	@Failure		403		{object}	Fail
+//	@Failure		429		{object}	Fail
+//	@Failure		500		{object}	Fail
+//	@Router			/usr/api/v1/auth/github [post]
+func SignInGitHub(c fiber.Ctx) error {
+	d, err := fext.BodyVarser[GitHubAuthIn](c)
+	if err != nil {
+		return &fext.Fail{Code: internal.InvalidData, Message: err.Error()}
+	}
+	user, err := oauth.GitHubExchange(d.Code)
+	if err != nil {
+		return &fext.Fail{Code: internal.OauthFailed, Status: fiber.StatusBadRequest, System: err}
+	}
+	// The numeric GitHub ID is the stable subject; a private (empty) email is
+	// not a failure and never merges with an existing account.
+	v, err := db.FindUserByGitHub(db.Tx, strconv.FormatInt(user.ID, 10))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		v, err = createGitHubUser(user)
 		if err != nil {
 			return &fext.Fail{Code: internal.CreateFailed, System: err}
 		}
@@ -254,6 +308,26 @@ func createGoogleUser(email, name, picture string) (db.User, error) {
 	}
 	err := orms.Create(db.Tx, &u)
 	return u, err
+}
+
+func createGitHubUser(u client.GitHubUser) (db.User, error) {
+	id := strconv.FormatInt(u.ID, 10)
+	base := u.Login
+	if base == "" {
+		base = "github_" + id
+	}
+	v := db.User{
+		Username: oauthUsername(base),
+		Password: randomPassword(),
+		GitHubInfo: db.GitHubInfo{
+			ID:     strPtr(id),
+			Name:   strPtr(u.Name),
+			Avatar: strPtr(u.AvatarURL),
+			Email:  strPtr(u.Email),
+		},
+	}
+	err := orms.Create(db.Tx, &v)
+	return v, err
 }
 
 func createTelegramUser(d *oauth.TelegramAuth) (db.User, error) {

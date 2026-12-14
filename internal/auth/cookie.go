@@ -122,15 +122,31 @@ func (a *Auth) Rotate(token string) (string, error) {
 		pipe := db.Rx.TxPipeline()
 		pipe.Del(db.Rc, a.redisKey(claims.ID))
 		pipe.Set(db.Rc, a.redisUsedKey(claims.ID), claims.Subject, usedGrace)
-		pipe.SRem(db.Rc, a.redisUserKey(claims.Subject), claims.ID)
+		// The jti stays in the user-level set on purpose: RevokeAll iterates
+		// that set to delete the grace marker above, so dropping it here would
+		// leave a rotated token replayable for usedGrace after a logout or a
+		// password reset.
 		if _, execErr := pipe.Exec(db.Rc); execErr != nil {
 			return "", execErr
 		}
 		return claims.Subject, nil
 	case errors.Is(getErr, redis.Nil):
 		// Already rotated moments ago by a concurrent request.
-		_, usedErr := db.Rx.Get(db.Rc, a.redisUsedKey(claims.ID)).Result()
+		usedVal, usedErr := db.Rx.Get(db.Rc, a.redisUsedKey(claims.ID)).Result()
 		if usedErr == nil {
+			if usedVal != claims.Subject {
+				return "", errors.New("refresh token mismatch")
+			}
+			// The user-level set is deleted by RevokeAll and expires with
+			// the last issued refresh token; a missing membership means the
+			// session was revoked after this jti was rotated.
+			member, merr := db.Rx.SIsMember(db.Rc, a.redisUserKey(claims.Subject), claims.ID).Result()
+			if merr != nil {
+				return "", merr
+			}
+			if !member {
+				return "", errors.New("refresh token revoked")
+			}
 			return claims.Subject, nil
 		}
 		if !errors.Is(usedErr, redis.Nil) {

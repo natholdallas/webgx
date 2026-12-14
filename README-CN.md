@@ -362,8 +362,8 @@ webgx/
 │   │   └── 📁 swg/             #   Scalar UI doc server
 │   ├── 📁 db/                  #  Database connection & models (GORM)
 │   ├── 📁 auth/                #  JWT auth & refresh-token rotation
-│   ├── 📁 oauth/               #  Google / Telegram sign-in
-│   ├── 📁 client/              #  External API clients (WeChat/Google/Rate)
+│   ├── 📁 oauth/               #  Google / GitHub / Telegram sign-in
+│   ├── 📁 client/              #  External API clients (WeChat/Google/GitHub/Rate)
 │   ├── 📁 task/                #  Scheduled tasks (cron: rate sync)
 │   ├── 📁 mail/                #  SMTP mailer + HTML templates
 │   ├── 📁 flag/                #  CLI flag scripts (--adm/--usr/--mock/...)

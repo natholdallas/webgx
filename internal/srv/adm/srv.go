@@ -25,41 +25,44 @@ func userKey(c fiber.Ctx) string {
 
 func Setup(api fiber.Router) {
 	jwt = fext.NewJWT(conf.App.SecretAdm)
+	// guard protects every authenticated group: the access-token check comes
+	// first, then AccessOnly rejects a refresh token sent as a bearer token.
+	guard := []any{jwt.Middleware, internal.AccessOnly(&jwt)}
 	api.Group("/auth").
 		Use(internal.OriginGuard).
 		Use(internal.RateLimit(internal.IPKey, "adm:auth", 30, time.Minute)).
 		Post("/login", Login).
 		Post("/refresh", Refresh).
 		Post("/logout", Logout)
-	api.Group("/profile", jwt.Middleware).
+	api.Group("/profile", guard...).
 		Get("/me", FindProfile).
 		Put("/me", UpdateProfile).
 		Put("/password", ResetPassword).
 		Post("/avatar", internal.RateLimit(userKey, "adm:avatar", 20, time.Hour), UploadAvatar).
 		Delete("/avatar", DeleteAvatar)
-	api.Group("/user", jwt.Middleware).
+	api.Group("/user", guard...).
 		Get("", ListUser).
 		Get("/:id", FindUser).
 		Post("", CreateUser).
 		Put("/:id", UpdateUser).
 		Delete("/:id", RemoveUser).
 		Post("/:id/reset-password", ResetUserPassword)
-	api.Group("/admin", jwt.Middleware).
+	api.Group("/admin", guard...).
 		Get("", ListAdmin).
 		Get("/:id", FindAdmin).
 		Post("", CreateAdmin).
 		Put("/:id", UpdateAdmin).
 		Delete("/:id", RemoveAdmin).
 		Post("/:id/reset-password", ResetAdminPassword)
-	api.Group("/stat", jwt.Middleware).
+	api.Group("/stat", guard...).
 		Get("", GetStats)
-	api.Group("/media", jwt.Middleware).
+	api.Group("/media", guard...).
 		Get("", ListMedia).
 		Post("", internal.RateLimit(userKey, "adm:media", 60, time.Hour), UploadMedia).
 		Delete("/:id", RemoveMedia)
-	api.Group("/rate", jwt.Middleware).
+	api.Group("/rate", guard...).
 		Get("", ListRate).
 		Post("/sync", SyncRate)
-	api.Group("/config", jwt.Middleware).
+	api.Group("/config", guard...).
 		Get("/status", GetConfigStatus)
 }

@@ -25,6 +25,9 @@ func userKey(c fiber.Ctx) string {
 
 func Setup(api fiber.Router) {
 	jwt = fext.NewJWT(conf.App.SecretUsr)
+	// guard protects every authenticated group: the access-token check comes
+	// first, then AccessOnly rejects a refresh token sent as a bearer token.
+	guard := []any{jwt.Middleware, internal.AccessOnly(&jwt)}
 	api.Group("/auth").
 		Use(internal.OriginGuard).
 		Use(internal.RateLimit(internal.IPKey, "usr:auth", 30, time.Minute)).
@@ -32,17 +35,19 @@ func Setup(api fiber.Router) {
 		Post("/refresh", Refresh).
 		Post("/logout", Logout).
 		Post("/google", SignInGoogle).
+		Post("/github", SignInGitHub).
 		Post("/telegram", SignInTelegram)
-	api.Group("/profile", jwt.Middleware).
+	api.Group("/profile", guard...).
 		Get("/me", FindProfile).
 		Put("/me", UpdateProfile).
 		Put("/password", ResetPassword).
 		Post("/avatar", internal.RateLimit(userKey, "usr:avatar", 20, time.Hour), UploadAvatar).
 		Delete("/avatar", DeleteAvatar).
 		Put("/bind/google", BindGoogle).
+		Put("/bind/github", BindGitHub).
 		Put("/bind/telegram", BindTelegram).
 		Delete("/bind/:platform", UnbindPlatform)
-	api.Group("/media", jwt.Middleware).
+	api.Group("/media", guard...).
 		Get("", ListMedia).
 		Post("", internal.RateLimit(userKey, "usr:media", 30, time.Hour), UploadMedia).
 		Delete("/:id", RemoveMedia)

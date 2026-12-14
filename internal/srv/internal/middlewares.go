@@ -48,10 +48,37 @@ func OriginGuard(c fiber.Ctx) error {
 	if AllowOriginsFunc(origin) {
 		return c.Next()
 	}
-	if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, c.Host()) {
+	// Same-origin includes the scheme: "http://host" must not be treated as
+	// the same origin as a TLS-served "https://host", or a downgrade from the
+	// same host would pass the guard.
+	if u, err := url.Parse(origin); err == nil &&
+		strings.EqualFold(u.Host, c.Host()) &&
+		strings.EqualFold(u.Scheme, requestScheme(c)) {
 		return c.Next()
 	}
 	return &fext.Fail{Status: fiber.StatusForbidden}
+}
+
+// requestScheme reports the scheme the client used to reach us.
+func requestScheme(c fiber.Ctx) string {
+	if c.Secure() || strings.EqualFold(c.Get("X-Forwarded-Proto"), "https") {
+		return "https"
+	}
+	return "http"
+}
+
+// AccessOnly rejects a refresh token presented as a bearer credential.
+// Access tokens are issued by fext.GenToken, so ID == Subject; refresh tokens
+// carry a random jti in ID and the user ID in Subject. Both are signed with the
+// same audience secret, so fext's JWT middleware alone accepts either.
+func AccessOnly(j *fext.JWT) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		claims := j.Claims(c)
+		if claims == nil || claims.ID == "" || claims.ID != claims.Subject {
+			return &fext.Fail{Status: fiber.StatusUnauthorized}
+		}
+		return c.Next()
+	}
 }
 
 // DebugMiddleware only allows access to the debug mode

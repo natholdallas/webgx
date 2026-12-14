@@ -106,8 +106,12 @@ var allowedMIMEPrefixes = []string{
 // safeFileMIME reports whether a sniffed MIME type may be served statically
 // without running active content (blocks HTML/SVG/JS/XML that could XSS).
 func safeFileMIME(mime string) bool {
-	if slices.Contains(blockedMIMEs, mime) {
-		return false
+	// Prefix match: the sniffed type may carry parameters
+	// ("text/html; charset=utf-8") and an exact comparison would let it pass.
+	for _, p := range blockedMIMEs {
+		if strings.HasPrefix(mime, p) {
+			return false
+		}
 	}
 	for _, p := range allowedMIMEPrefixes {
 		if strings.HasPrefix(mime, p) {
@@ -283,14 +287,16 @@ func AvatarInUse(url string) bool {
 	return users+admins > 0
 }
 
-// RemoveMediaByURL deletes the media row (and file) owned by userID for the
-// given URL. Only the owner's row is removed so shared URLs are never dropped,
-// and a missing row is not an error: the avatar URL may predate the row.
-func RemoveMediaByURL(userID uint, url string) {
-	if url == "" {
+// RemoveMediaByURL deletes the media row (and file) for the given URL when it
+// is owned by one of owners. Only an owner's row is removed so shared URLs are
+// never dropped, and a missing row is not an error: the avatar URL may predate
+// the row. Admin callers pass 0 (the system namespace) together with the admin
+// ID to also clear rows written before that split.
+func RemoveMediaByURL(url string, owners ...uint) {
+	if url == "" || len(owners) == 0 {
 		return
 	}
-	v, err := orms.First[db.Media](db.Tx, "user_id = ? AND url = ?", userID, url)
+	v, err := orms.First[db.Media](db.Tx, "user_id IN ? AND url = ?", owners, url)
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			log.Warn("find media by url: ", err)

@@ -1,5 +1,8 @@
 import { api, Config } from '@sdk/client/usr'
 
+type OAuthProvider = 'google' | 'github'
+type OAuthMode = 'login' | 'bind'
+
 export const useAppStore = defineStore('app', () => {
   const cfg = ref<Config>(inst(Config))
   const loaded = ref(false)
@@ -32,25 +35,40 @@ export const useAppStore = defineStore('app', () => {
     return `${apiBase}${route}/${path.replace(/^\/+/, '')}`
   }
 
-  // Build the Google authorization URL. state carries a per-request nonce so a
-  // forged callback (login CSRF) cannot bind an attacker's Google account.
-  function googleAuthURL(mode: 'login' | 'bind'): string {
-    const g = cfg.value.oauth?.google
-    if (!g?.clientId || !g?.redirectUri) return ''
+  // Build a provider authorization URL. state carries a per-request nonce so a
+  // forged callback (login CSRF) cannot bind an attacker's account. A provider
+  // the backend did not advertise, or one missing its client id/redirect URI,
+  // yields '' so the caller stays on the page instead of opening a dead redirect.
+  function oauthAuthURL(provider: OAuthProvider, mode: OAuthMode): string {
+    const p = cfg.value.oauth?.[provider]
+    if (!p?.clientId || !p?.redirectUri) return ''
     const nonce =
       crypto.randomUUID?.() ??
       Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
-    sessionStorage.setItem('oauth:' + mode, nonce)
+    // Keyed by provider and mode: clicking Google and then GitHub in the same
+    // tab must not overwrite the nonce the first callback is checked against.
+    sessionStorage.setItem(`oauth:${provider}:${mode}`, nonce)
+    const state = `${mode}:${nonce}`
+    if (provider === 'google') {
+      const q = new URLSearchParams({
+        client_id: p.clientId,
+        redirect_uri: p.redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        prompt: 'select_account',
+        state,
+      })
+      return 'https://accounts.google.com/o/oauth2/v2/auth?' + q.toString()
+    }
     const q = new URLSearchParams({
-      client_id: g.clientId,
-      redirect_uri: g.redirectUri,
-      response_type: 'code',
-      scope: 'openid email profile',
-      prompt: 'select_account',
-      state: `${mode}:${nonce}`,
+      client_id: p.clientId,
+      redirect_uri: p.redirectUri,
+      scope: 'read:user user:email',
+      allow_signup: 'true',
+      state,
     })
-    return 'https://accounts.google.com/o/oauth2/v2/auth?' + q.toString()
+    return 'https://github.com/login/oauth/authorize?' + q.toString()
   }
 
-  return { cfg, loaded, $load, mediaUrl, googleAuthURL }
+  return { cfg, loaded, $load, mediaUrl, oauthAuthURL }
 })

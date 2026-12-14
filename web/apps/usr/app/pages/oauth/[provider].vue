@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Loader2 } from '@lucide/vue'
-import { api, GoogleAuthIn } from '@sdk/client/usr'
+import { api, GitHubAuthIn, GoogleAuthIn } from '@sdk/client/usr'
 
 definePageMeta({
-  name: 'oauth-google',
+  name: 'oauth-provider',
   layout: 'minimal',
 })
 
@@ -14,28 +14,50 @@ const msg = ref('')
 let redirect: number | undefined
 
 onMounted(async () => {
+  const provider = String(route.params.provider ?? '')
+  if (provider !== 'google' && provider !== 'github') {
+    msg.value = 'oauth.failed'
+    loading.value = false
+    return
+  }
   const code = String(route.query.code ?? '')
   const [mode, nonce] = String(route.query.state ?? '').split(':')
-  const expected = mode === 'login' || mode === 'bind' ? sessionStorage.getItem('oauth:' + mode) : null
+  if (mode !== 'login' && mode !== 'bind') {
+    msg.value = 'oauth.failed'
+    loading.value = false
+    return
+  }
+  const key = `oauth:${provider}:${mode}`
+  const expected = sessionStorage.getItem(key)
   // Reject callbacks whose nonce does not match the one this tab generated.
   if (!code || !nonce || expected !== nonce) {
     msg.value = 'oauth.failed'
     loading.value = false
     return
   }
-  sessionStorage.removeItem('oauth:' + mode)
+  sessionStorage.removeItem(key)
   try {
-    // Returning from Google reloads the app, so the in-memory access token is
-    // gone; restore it from the refresh cookie before choosing the branch.
+    // Returning from the provider reloads the app, so the in-memory access
+    // token is gone; restore it from the refresh cookie before choosing the
+    // branch.
     await auth.$restore()
-    if (mode === 'bind' && auth.accessToken) {
-      await api.profile.bindGoogle(inst(GoogleAuthIn, { code }))
+    if (mode === 'bind') {
+      // A bind callback without a session must fail: falling through to the
+      // sign-in branch would silently sign in instead of binding.
+      if (!auth.accessToken) {
+        msg.value = 'oauth.failed'
+        loading.value = false
+        return
+      }
+      if (provider === 'google') await api.profile.bindGoogle(inst(GoogleAuthIn, { code }))
+      else await api.profile.bindGitHub(inst(GitHubAuthIn, { code }))
       await useUserStore().$load(true)
       msg.value = 'oauth.bound'
       redirect = window.setTimeout(() => navigateTo({ name: 'settings' }), 1000)
+    } else if (provider === 'google') {
+      auth.$signIn({ data: await api.auth.signInGoogle(inst(GoogleAuthIn, { code })) })
     } else {
-      const data = await api.auth.signInGoogle(inst(GoogleAuthIn, { code }))
-      auth.$signIn({ data })
+      auth.$signIn({ data: await api.auth.signInGitHub(inst(GitHubAuthIn, { code })) })
     }
   } catch {
     msg.value = 'oauth.failed'

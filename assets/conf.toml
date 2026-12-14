@@ -114,6 +114,12 @@ client-id = ""                                      # Google OAuth 2.0 client ID
 client-secret = ""                                  # Google OAuth 2.0 client secret
 redirect-uri = "http://localhost:3000/oauth/google" # must match the authorized redirect URI
 
+[oauth.github]
+enabled = false                                            # enable GitHub sign-in / bind
+client-id = ""                                             # GitHub OAuth App client ID
+client-secret = ""                                         # GitHub OAuth App client secret
+redirect-uri = "http://localhost:3000/oauth/github"        # must match the OAuth App callback URL
+
 [oauth.telegram]
 enabled = false   # enable Telegram sign-in / bind
 bot-token = ""    # Telegram bot token (from @BotFather)

@@ -10,6 +10,7 @@ definePageMeta({
 })
 
 const app = useAppStore()
+const auth = useAuthStore()
 const user = useUserStore()
 app.$load()
 user.$load()
@@ -57,9 +58,12 @@ function openPwd() {
 const { loading: savingPwd, send: savePwd } = useRequest(
   () => api.profile.resetPassword({ old: pwdForm.value.old, new: pwdForm.value.new }),
   { immediate: false },
-).onSuccess(() => {
+).onSuccess(async () => {
   pwdOpen.value = false
   rst(pwdForm.value, ResetPasswordForm)
+  // The backend revoked every refresh token, so this session is already dead:
+  // sign out now instead of failing on the next API call.
+  await auth.$signOut()
 })
 
 const joined = computed(() => {
@@ -71,12 +75,17 @@ const joined = computed(() => {
 
 // ---- third-party login binding ----
 const google = computed(() => app.cfg.oauth?.google)
+const github = computed(() => app.cfg.oauth?.github)
 const telegram = computed(() => app.cfg.oauth?.telegram)
 const boundGoogle = computed(() => !!profile.value.googleEmail)
+// GitHub always returns an avatar, so it is the reliable bound-state signal.
+const boundGitHub = computed(
+  () => !!profile.value.githubAvatar || !!profile.value.githubName || !!profile.value.githubEmail,
+)
 const boundTelegram = computed(() => !!profile.value.telegramName)
 
-function bindGoogle() {
-  const url = app.googleAuthURL('bind')
+function bindOAuth(provider: 'google' | 'github') {
+  const url = app.oauthAuthURL(provider, 'bind')
   if (url) window.location.href = url
 }
 
@@ -237,11 +246,44 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
                   variant="outline"
                   size="sm"
                   :disabled="bindingTg || unbinding"
-                  @click="bindGoogle"
+                  @click="bindOAuth('google')"
                 >
                   {{ $t('oauth.bind') }}
                 </UiButton>
                 <UiButton v-else variant="ghost" size="sm" :disabled="bindingTg || unbinding" @click="unbind('google')">
+                  {{ $t('oauth.unbind') }}
+                </UiButton>
+              </div>
+
+              <div
+                v-if="github?.enabled"
+                class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div class="space-y-0.5">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-medium">{{ $t('oauth.github') }}</span>
+                    <UiBadge :variant="boundGitHub ? 'secondary' : 'outline'">
+                      {{ boundGitHub ? $t('oauth.bound') : $t('oauth.bind.desc') }}
+                    </UiBadge>
+                  </div>
+                  <p class="text-sm text-muted-foreground">
+                    {{
+                      boundGitHub
+                        ? profile.githubName || profile.githubEmail || $t('settings.oauth.hint')
+                        : $t('settings.oauth.hint')
+                    }}
+                  </p>
+                </div>
+                <UiButton
+                  v-if="!boundGitHub"
+                  variant="outline"
+                  size="sm"
+                  :disabled="bindingTg || unbinding"
+                  @click="bindOAuth('github')"
+                >
+                  {{ $t('oauth.bind') }}
+                </UiButton>
+                <UiButton v-else variant="ghost" size="sm" :disabled="bindingTg || unbinding" @click="unbind('github')">
                   {{ $t('oauth.unbind') }}
                 </UiButton>
               </div>
@@ -277,7 +319,10 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
                 </UiButton>
               </div>
 
-              <p v-if="!google?.enabled && !telegram?.enabled" class="py-3 text-sm text-muted-foreground">
+              <p
+                v-if="!google?.enabled && !github?.enabled && !telegram?.enabled"
+                class="py-3 text-sm text-muted-foreground"
+              >
                 {{ $t('oauth.disabled') }}
               </p>
             </UiCardContent>

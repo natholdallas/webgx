@@ -41,18 +41,22 @@ func Rate() error {
 	}
 	// Fetch every currency's rates first, failing fast before touching the DB
 	// so a partial failure never leaves the table half-populated.
-	all := make(map[string][]db.Rate, len(conf.App.RateCurrencies))
+	var all []db.Rate
 	for _, baseCode := range conf.App.RateCurrencies {
 		log.Infof("caching rates %s ...", baseCode)
 		rates, err := client.ExchangeRate(baseCode)
 		if err != nil {
 			return err
 		}
-		v := make([]db.Rate, 0, len(rates.Rates))
-		for code, rate := range rates.Rates {
-			v = append(v, db.Rate{BaseCode: rates.Code, Code: code, Rate: rate})
+		// A provider that omits base_code must not write an empty base
+		// currency: fall back to the currency that was requested.
+		base := rates.Code
+		if base == "" {
+			base = baseCode
 		}
-		all[baseCode] = v
+		for code, rate := range rates.Rates {
+			all = append(all, db.Rate{BaseCode: base, Code: code, Rate: rate})
+		}
 	}
 	// Rebuild the table atomically. Use DELETE (not TRUNCATE): on MySQL
 	// TRUNCATE is DDL and causes an implicit commit, which would defeat the
@@ -61,14 +65,9 @@ func Rate() error {
 		if err := tx.Exec("DELETE FROM rates").Error; err != nil {
 			return err
 		}
-		for _, v := range all {
-			if len(v) == 0 {
-				continue
-			}
-			if err := tx.Create(&v).Error; err != nil {
-				return err
-			}
+		if len(all) == 0 {
+			return nil
 		}
-		return nil
+		return tx.CreateInBatches(&all, 500).Error
 	})
 }

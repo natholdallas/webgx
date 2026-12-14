@@ -8,6 +8,7 @@ definePageMeta({
 })
 
 const conf = useConfStore()
+const auth = useAuthStore()
 const { locale: currentLocale } = useI18n()
 
 // One shared profile store drives the settings card, the app bar and the
@@ -44,9 +45,12 @@ const { loading: updatingProfile, send: sendProfile } = useRequest(
 })
 const { loading: updatingPassword, send: sendPassword } = useRequest(() => api.profile.resetPassword(password.value), {
   immediate: false,
-}).onSuccess(() => {
+}).onSuccess(async () => {
   passwordOpen.value = false
   password.value = inst(ResetPasswordIn)
+  // The backend revoked every refresh token, so this session is already dead:
+  // sign out now instead of failing on the next API call.
+  await auth.$signOut()
 })
 
 const themeOptions: { title: string; value: ThemeMode; icon: string }[] = [

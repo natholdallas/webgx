@@ -80,12 +80,16 @@ func Refresh(c fiber.Ctx) error {
 	if err != nil {
 		return &fext.Fail{Code: internal.SignInFailed, Status: fiber.StatusUnauthorized, Message: "invalid refresh token"}
 	}
+	uid, err := strs.ParseUintE[uint](userID)
+	if err != nil || uid == 0 {
+		return &fext.Fail{Code: internal.SignInFailed, Status: fiber.StatusUnauthorized}
+	}
 	p, err := auth.Adm.GenPair(userID)
 	if err != nil {
 		return &fext.Fail{Status: fiber.StatusInternalServerError, System: err}
 	}
 	auth.Adm.SetRefreshCookie(c, p.RefreshToken)
-	return c.JSON(Auth{strs.ParseUint[uint](userID), p.AccessToken})
+	return c.JSON(Auth{uid, p.AccessToken})
 }
 
 // Logout godoc

@@ -18,10 +18,11 @@ const { loading: signing, send: signIn } = useRequest(() => api.auth.signIn(form
 }).onSuccess(auth.$signIn)
 
 const google = computed(() => app.cfg.oauth?.google)
+const github = computed(() => app.cfg.oauth?.github)
 const telegram = computed(() => app.cfg.oauth?.telegram)
 
-function signInGoogle() {
-  const url = app.googleAuthURL('login')
+function signInOAuth(provider: 'google' | 'github') {
+  const url = app.oauthAuthURL(provider, 'login')
   if (url) window.location.href = url
 }
 
@@ -44,7 +45,7 @@ function onTgAuth(d: TelegramAuth | null) {
       <UiCardContent>
         <FormLogin v-model="form" :loading="signing" :text="$t('sign.in')" @submit="signIn" />
 
-        <template v-if="!isTauri && (google?.enabled || telegram?.enabled)">
+        <template v-if="!isTauri && (google?.enabled || github?.enabled || telegram?.enabled)">
           <div class="my-5 flex items-center gap-3">
             <UiSeparator class="flex-1" />
             <span class="text-xs text-muted-foreground">{{ $t('oauth.divider') }}</span>
@@ -52,8 +53,11 @@ function onTgAuth(d: TelegramAuth | null) {
           </div>
 
           <div class="flex flex-col gap-2">
-            <UiButton v-if="google?.enabled" variant="outline" type="button" @click="signInGoogle">
+            <UiButton v-if="google?.enabled" variant="outline" type="button" @click="signInOAuth('google')">
               {{ $t('sign.in.google') }}
+            </UiButton>
+            <UiButton v-if="github?.enabled" variant="outline" type="button" @click="signInOAuth('github')">
+              {{ $t('sign.in.github') }}
             </UiButton>
             <div v-if="telegram?.enabled" class="flex min-h-10 items-center justify-center">
               <OauthTelegramLogin v-if="telegram.botUsername" :bot-username="telegram.botUsername" @auth="onTgAuth" />

@@ -16,6 +16,7 @@ type Admin struct {
 func AuthAdmin(tx *gorm.DB, username, password string) (Admin, error) {
 	v, err := orms.First[Admin](tx, "username = ?", username)
 	if err != nil {
+		pwd.Verify(password, dummyHash())
 		return v, err
 	}
 	if !pwd.Verify(password, v.Password) {
