@@ -230,7 +230,7 @@ One variable per endpoint: `domain_api` (backend), `domain_media` (media dir), a
 domain_usr=""    # user site    → usr app's <out_dir>/public
 domain_adm=""    # admin site   → adm app's <out_dir>/public
 domain_api=""    # backend API  → reverse proxy to 127.0.0.1:<conf.toml [app] port>
-domain_media=""  # media files  → <deploy dir>/media
+domain_media=""  # media files  → <XDG_DATA_HOME>/<pname>/media (systemd: /var/lib/<pname>/media)
 # domain_mgr=""  # any app you add to apps[] gets its own endpoint for free
 ```
 
@@ -257,6 +257,13 @@ Two values are **derived, never configured**:
 | :----------------------------------- | :---------------------------------- | :-------------------- |
 | api upstream (`@API_ADDR@`)          | `conf.toml` `[app] port`            | env `WEB_API_ADDR`    |
 | API body limit (`@CLIENT_MAX_BODY@`) | `conf.toml` `[app] body-limit` (MB) | env `CLIENT_MAX_BODY` |
+
+`@MEDIA_DIR@` is derived the same way: with `resources.xdg = true` (the default) the backend
+stores media in `<XDG_DATA_HOME>/<app name>/media`, which the systemd unit spells
+`/var/lib/<pname>/media` (tmux: `~/.local/share/<pname>/media`); with `resources.xdg = false` it is
+`resources.media`, resolved against the deploy dir when relative. Because the derived path uses
+`[app] name`, the XDG mode requires `[app] name` to equal `pname` in `deploy.conf` — a mismatch is
+rejected by `deploy`/`webconf` instead of serving a directory the backend never writes to.
 
 When `web_server != none` the remote `conf.toml` is also patched so filling in the domains is
 the only step needed:

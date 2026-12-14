@@ -1,6 +1,7 @@
 module webgx
 
 require (
+	github.com/adrg/xdg v0.5.3
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/natefinch/lumberjack v2.0.0+incompatible
 	github.com/natholdallas/natools4go v1.33.0

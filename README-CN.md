@@ -226,7 +226,7 @@ servers=(
 domain_usr=""    # user site    → usr app's <out_dir>/public
 domain_adm=""    # admin site   → adm app's <out_dir>/public
 domain_api=""    # backend API  → reverse proxy to 127.0.0.1:<conf.toml [app] port>
-domain_media=""  # media files  → <deploy dir>/media
+domain_media=""  # media files  → <XDG_DATA_HOME>/<pname>/media（systemd：/var/lib/<pname>/media）
 # domain_mgr=""  # any app you add to apps[] gets its own endpoint for free
 ```
 
@@ -252,6 +252,13 @@ domain_mgr="mgr.hnath.club"
 | :------------------------------------ | :----------------------------------- | :------------------------- |
 | api 上游（`@API_ADDR@`）              | `conf.toml` `[app] port`             | 环境变量 `WEB_API_ADDR`    |
 | API 请求体上限（`@CLIENT_MAX_BODY@`） | `conf.toml` `[app] body-limit`（MB） | 环境变量 `CLIENT_MAX_BODY` |
+
+`@MEDIA_DIR@` 同样属于派生值：`resources.xdg = true`（默认）时，后端把媒体存放在
+`<XDG_DATA_HOME>/<app name>/media`，systemd 单元将其落实为 `/var/lib/<pname>/media`
+（tmux：`~/.local/share/<pname>/media`）；`resources.xdg = false` 时则取 `resources.media`，
+相对路径按部署目录解析。由于该派生路径包含 `[app] name`，XDG 模式要求 `[app] name` 等于
+`deploy.conf` 中的 `pname`——不一致时 `deploy`/`webconf` 会直接报错，而不是把站点指向后端
+从不写入的目录。
 
 当 `web_server != none` 时，远端 `conf.toml` 也会被自动改写，因此填好域名就是唯一需要做的事：
 

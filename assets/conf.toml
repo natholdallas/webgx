@@ -53,6 +53,7 @@ prd = [
 ]
 
 [resources]
+xdg = true                       # derive log/cache/media from XDG base dirs (<base>/<app.name>); the keys below only apply when false
 web = "web/apps/usr/dist/public"
 log = "logs"
 cache = "webgx"

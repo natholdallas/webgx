@@ -819,6 +819,8 @@ deploy_systemctl() {
   remote_util "$tmp_dir/web.zip" "$systemd_dir" || return 1
   remote_util "$tmp_dir/$pname.service" "$systemd_dir" || return 1
   sync_conf_if_missing "$systemd_dir" || return 1
+  fetch_remote_conf || return 1
+  require_xdg_app_name "$(conf_src)" || return 1
 
   # d. web config + conf.toml flags first, so the restarted backend reads the
   #    final config and the site never points at a half-updated tree
@@ -1690,20 +1692,32 @@ remote_abs_dir() {
   fi
 }
 
-# Read a key from the [app] section of a conf.toml (comments/quotes stripped).
-# usage: conf_app_get <file> <key>   — returns 1 when the file or key is absent.
-conf_app_get() {
-  local file="$1" key="$2"
+# Read a key from a section of a conf.toml (comments/quotes stripped).
+# usage: conf_get <file> <section> <key>   — returns 1 when the file/key is absent.
+conf_get() {
+  local file="$1" key="$3" sect="[$2]"
   [ -f "$file" ] || return 1
-  awk -v k="$key" '
+  awk -v s="$sect" -v k="$key" '
     { line = $0; sub(/#.*/, "", line); gsub(/^[ \t]+|[ \t]+$/, "", line) }
     line == "" { next }
-    line ~ /^\[/ { inapp = (line == "[app]"); next }
-    !inapp { next }
+    line ~ /^\[/ { insec = (line == s); next }
+    !insec { next }
     index(line, "=") == 0 { next }
     { key = line; sub(/[ \t]*=.*/, "", key); if (key != k) next
       val = line; sub(/^[^=]*=[ \t]*/, "", val); gsub(/"/, "", val); print val; exit }
   ' "$file"
+}
+
+# Pick the conf.toml the rendered site config is derived from: the downloaded
+# remote conf when available, else the deployment config, else the dev config.
+conf_src() {
+  if [ -n "${tmp_dir:-}" ] && [ -f "$tmp_dir/remote-conf.toml" ]; then
+    printf '%s' "$tmp_dir/remote-conf.toml"
+  elif [ -f conf.server.toml ]; then
+    printf '%s' conf.server.toml
+  else
+    printf '%s' conf.toml
+  fi
 }
 
 # Copy the remote conf.toml into the packaging dir, so the rendered site config
@@ -1726,24 +1740,17 @@ fetch_remote_conf() {
 # remote conf.toml is preferred over the local server/dev config when available.
 resolve_webconf_vars() {
   local port bl src
-  src="$tmp_dir/remote-conf.toml"
-  if [ -z "$tmp_dir" ] || [ ! -f "$src" ]; then
-    if [ -f conf.server.toml ]; then
-      src="conf.server.toml"
-    else
-      src="conf.toml"
-    fi
-  fi
+  src=$(conf_src)
   if [ -n "${WEB_API_ADDR:-}" ]; then
     web_api_addr="$WEB_API_ADDR"
   else
-    port=$(conf_app_get "$src" port) || port=""
+    port=$(conf_get "$src" app port) || port=""
     web_api_addr="127.0.0.1:${port:-8080}"
   fi
   if [ -n "${CLIENT_MAX_BODY:-}" ]; then
     client_max_body="$CLIENT_MAX_BODY"
   else
-    bl=$(conf_app_get "$src" body-limit) || bl=""
+    bl=$(conf_get "$src" app body-limit) || bl=""
     case "$bl" in
     "")
       client_max_body="20m"
@@ -1764,6 +1771,57 @@ resolve_webconf_vars() {
   *) client_max_body_caddy="${client_max_body}MB" ;;
   esac
   return 0
+}
+
+# With resources.xdg on, the backend derives log/media/cache from the XDG bases
+# under [app] name, while the systemd unit provides StateDirectory=@PNAME@.
+# Both must agree, so a mismatch is rejected instead of silently serving a
+# different directory than the backend writes to.
+# usage: require_xdg_app_name <conf file>
+require_xdg_app_name() {
+  local src="$1" xdg name
+  xdg=$(conf_get "$src" resources xdg) || xdg=""
+  [ "${xdg:-true}" = "true" ] || return 0
+  name=$(conf_get "$src" app name) || name=""
+  [ "${name:-app}" = "$pname" ] && return 0
+  error "resources.xdg=true derives XDG dirs from [app] name, but [app] name='${name:-app}' != pname='$pname' in deploy.conf."
+  error "Set [app] name = $pname in $src, or set resources.xdg = false to keep using resources.log/cache/media."
+  return 1
+}
+
+# The media dir the site must serve, mirroring AppConf.LoadApp: with XDG on it
+# is <XDG_DATA_HOME>/<pname>/media, spelled by the systemd unit (/var/lib) or by
+# the tmux $HOME bases; with XDG off it is resources.media, resolved against the
+# deploy dir when relative (the backend's WorkingDirectory).
+# usage: resolve_media_dir <abs_deploy_dir>
+resolve_media_dir() {
+  local abs_dir="$1" src xdg media
+  src=$(conf_src)
+  require_xdg_app_name "$src" || return 1
+  xdg=$(conf_get "$src" resources xdg) || xdg=""
+  if [ "${xdg:-true}" = "true" ]; then
+    if [ "$deploy_mode" = "tmux" ]; then
+      local home
+      # Single quotes are intentional: $HOME expands on the remote host.
+      # shellcheck disable=SC2016
+      home=$(remote 'printf "%s" "$HOME"') || return 1
+      [ -n "$home" ] || {
+        error "cannot read \$HOME on $ssh_target to resolve the XDG data dir"
+        return 1
+      }
+      printf '%s/.local/share/%s/media' "$home" "$pname"
+    else
+      printf '/var/lib/%s/media' "$pname"
+    fi
+    return 0
+  fi
+  media=$(conf_get "$src" resources media) || media=""
+  # Mirrors LoadApp's default: resources.media is "media" when unset.
+  media="${media:-media}"
+  case "$media" in
+  /*) printf '%s' "${media%/}" ;;
+  *) printf '%s/%s' "$abs_dir" "${media%/}" ;;
+  esac
 }
 
 # Built-in SPA site block, used for an app endpoint that has no
@@ -1891,7 +1949,8 @@ compose_webconf() {
   esac
   resolve_webconf_vars || return 1
   local entry name path cmd out_dir ep domain fname conf_text=""
-  local media_dir="$abs_dir/media"
+  local media_dir
+  media_dir=$(resolve_media_dir "$abs_dir") || return 1
   local -A app_dir=()
   local -a eps=() sedargs=() names=()
   for entry in "${apps[@]}"; do

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/adrg/xdg"
 	flog "github.com/gofiber/fiber/v3/log"
 	"github.com/natefinch/lumberjack"
+	"github.com/natholdallas/natools4go/flow"
 	"github.com/natholdallas/natools4go/narder"
 	"github.com/natholdallas/natools4go/orms"
 	"github.com/natholdallas/natools4go/strs"
@@ -76,9 +78,10 @@ type AppConf struct {
 	RedisAddr  string
 
 	// resources
+	XDG           bool   `cfg:"resources.xdg"`
 	RWeb          string `cfg:"resources.web" validate:"required"`
 	RLog          string `cfg:"resources.log" validate:"required"`
-	RCache        string `cfg:"resources.cache" validate:"required"`
+	RCache        string `cfg:"resources.cache" validate:"required_unless=XDG true"`
 	RMedia        string `cfg:"resources.media" validate:"required"`
 	MediaRoute    string
 	MediaURL      string
@@ -153,13 +156,18 @@ type MkdirConf struct {
 
 // MkdirAll creates the writable resource directories. Media is served
 // statically (0755); logs and cache stay private (0750). Chmod runs even when
-// the directory already exists so an inherited 0777 is tightened.
+// the directory already exists so an inherited 0777 is tightened. Empty paths
+// are skipped: LoadApp runs before Validate, which is what reports a missing
+// resources.{log,cache,media} key (only allowed when resources.xdg is off).
 func (a *AppConf) MkdirAll() error {
 	for _, d := range []MkdirConf{
 		{a.RMedia, 0o755},
 		{a.RLog, 0o750},
 		{a.RCache, 0o750},
 	} {
+		if d.path == "" {
+			continue
+		}
 		if err := os.MkdirAll(d.path, d.mode); err != nil {
 			return fmt.Errorf("create %s: %w", d.path, err)
 		}
@@ -182,22 +190,16 @@ func (a *AppConf) MediaBase() string {
 
 func LoadApp() {
 	vipers.MustConfig(Flag.ConfName, Flag.ConfPath, Flag.ConfType)
-
-	// app
 	App.Name = vipers.Get("app.name", "app")
 	App.Port = vipers.Get("app.port", "8080")
 	App.Debug = vipers.Get("app.debug", false)
 	App.Nginx = vipers.Get("app.nginx", false)
 	App.BodyLimit = vipers.Get("app.body-limit", 200)
 	App.Swagger = vipers.Get("app.swagger", false)
-
-	// jwt
 	App.AccessMinutes = vipers.Get("jwt.access-minutes", 15)
 	App.RefreshHours = vipers.Get("jwt.refresh-hours", 720)
 	App.SecretAdm = vipers.String("jwt.secret.adm")
 	App.SecretUsr = vipers.String("jwt.secret.usr")
-
-	// log
 	App.LogFilename = vipers.Get("log.filename", "app.log")
 	App.LogMaxSize = vipers.Get("log.max-size", 10)
 	App.LogMaxBacks = vipers.Get("log.max-backups", 7)
@@ -206,12 +208,8 @@ func LoadApp() {
 	App.LogLocalTime = vipers.Get("log.local-time", false)
 	App.LogLevelFiber = flog.Level(vipers.Get("loglevel.fiber", int(flog.LevelTrace)))
 	App.LogLevelGorm = glog.LogLevel(vipers.Get("loglevel.gorm", int(glog.Warn)))
-
-	// cors
 	App.CorsDev = vipers.StringSlice("cors.dev")
 	App.CorsPrd = vipers.StringSlice("cors.prd")
-
-	// resources
 	App.RWeb = strs.TrimEnd(vipers.String("resources.web"), strs.Slash)
 	App.RLog = strs.TrimEnd(vipers.Get("resources.log", "log"), strs.Slash)
 	App.RCache = strs.TrimEnd(vipers.String("resources.cache"), strs.Slash)
@@ -220,8 +218,6 @@ func LoadApp() {
 	App.MediaURL = strs.TrimEnd(vipers.Get("resources.media-url", ""), strs.Slash)
 	App.MediaMaxSize = vipers.Get("resources.media-max-size", 10)
 	App.AvatarMaxSize = vipers.Get("resources.media-avatar-max-size", 2)
-
-	// oauth
 	App.OauthGoogleEnabled = vipers.Get("oauth.google.enabled", false)
 	App.OauthGoogleClientID = vipers.String("oauth.google.client-id")
 	App.OauthGoogleClientSecret = vipers.String("oauth.google.client-secret")
@@ -229,8 +225,6 @@ func LoadApp() {
 	App.OauthTelegramEnabled = vipers.Get("oauth.telegram.enabled", false)
 	App.OauthTelegramBotToken = vipers.String("oauth.telegram.bot-token")
 	App.OauthTelegramBotName = vipers.String("oauth.telegram.bot-username")
-
-	// smtp
 	App.SMTPHost = vipers.String("smtp.host")
 	App.SMTPPort = vipers.Int("smtp.port")
 	App.SMTPUsername = vipers.String("smtp.username")
@@ -238,8 +232,6 @@ func LoadApp() {
 	App.SMTPPassword = vipers.String("smtp.password")
 	App.SMTPAddr = fmt.Sprintf("%s:%d", App.SMTPHost, App.SMTPPort)
 	App.SMTPTLS = strings.ToLower(strings.TrimSpace(vipers.Get("smtp.tls", SMTPTLSAuto)))
-
-	// db
 	App.DBName = vipers.String("db.name")
 	App.DBPort = vipers.String("db.port")
 	App.DBQuery = vipers.String("db.query")
@@ -250,14 +242,10 @@ func LoadApp() {
 	App.DBAutoCreate = vipers.Get("db.auto-create", false)
 	App.DBDriver = vipers.Get("db.driver", "mysql")
 	App.DBDsn = orms.MustDSN(App.DBDriver, App.DBName, App.DBUsername, App.DBPassword, App.DBHost, App.DBPort)
-
-	// redis
 	App.RedisHost = vipers.Get("redis.host", "localhost")
 	App.RedisPort = vipers.Get("redis.port", "6379")
 	App.RedisIndex = vipers.Get("redis.index", 0)
 	App.RedisAddr = net.JoinHostPort(App.RedisHost, App.RedisPort)
-
-	// wechat
 	App.WxSite = strs.TrimStart(vipers.String("wechat.site"), strs.Slash)
 	App.WxAppID = vipers.String("wechat.appid")
 	App.WxSecret = vipers.String("wechat.secret")
@@ -269,25 +257,22 @@ func LoadApp() {
 	App.WxPubKey = vipers.String("wechat.pay.public-key")
 	App.WxAPIClientKeyPem = vipers.String("wechat.pem.apiclient")
 	App.WxPubKeyPem = vipers.String("wechat.pem.pub")
-
-	// rate
 	App.RateSite = strs.TrimEnd(vipers.String("exchangerate.site"), strs.Slash)
 	App.RateCurrencies = vipers.StringSlice("exchangerate.currencies")
-
-	// resty
 	App.RestyInsecureSkipVerify = vipers.Get("resty.insecure-skip-verify", false)
 
-	// xdg support
-	if dir, err := os.UserCacheDir(); err == nil {
-		App.RCache = filepath.Join(dir, App.RCache)
-	}
-
-	// mkdir
-	if err := App.MkdirAll(); err != nil {
-		panic(err)
+	// xdg support: when resources.xdg is on, log/cache/media are derived from
+	// the XDG base dirs under app.name and the resources.{log,cache,media}
+	// keys are ignored. The systemd unit provides the bases explicitly.
+	App.XDG = vipers.Get("resources.xdg", true)
+	if App.XDG {
+		App.RLog = filepath.Join(xdg.StateHome, App.Name, "log")
+		App.RCache = filepath.Join(xdg.CacheHome, App.Name)
+		App.RMedia = filepath.Join(xdg.DataHome, App.Name, "media")
 	}
 
 	// init
+	flow.Must(App.MkdirAll())
 	flog.SetLevel(App.LogLevelFiber)
 	flog.SetOutput(App.LogWriter())
 	narder.SetDebugMode(App.Debug)

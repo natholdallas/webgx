@@ -13,7 +13,7 @@ WorkingDirectory=@SRV_DIR@
 ExecStart=@SRV_DIR@/bin/backend
 RestartSec=3
 Restart=on-failure
-UMask=0077
+UMask=0022
 
 # Hardening. The backend needs its own tree (media, logs, binary) and a cache
 # dir; everything else is read-only or hidden.
@@ -25,10 +25,16 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-# ProtectHome hides $HOME, so os.UserCacheDir() would be unwritable: the unit
-# provides one instead (implicitly writable even under ProtectSystem=strict).
+# ProtectHome hides $HOME, so the unit provides the XDG bases explicitly: the
+# backend derives log/media under /var/lib/@PNAME@ and its cache under
+# /var/cache/@PNAME@ (StateDirectory/CacheDirectory are implicitly writable
+# even under ProtectSystem=strict). This requires app.name == @PNAME@ in the
+# config; the deploy verifies it.
+StateDirectory=@PNAME@
 CacheDirectory=@PNAME@
-Environment=XDG_CACHE_HOME=/var/cache/@PNAME@
+Environment=XDG_STATE_HOME=/var/lib
+Environment=XDG_DATA_HOME=/var/lib
+Environment=XDG_CACHE_HOME=/var/cache
 ReadWritePaths=@SRV_DIR@
 
 [Install]

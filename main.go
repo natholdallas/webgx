@@ -7,14 +7,14 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/natholdallas/natools4go/flow"
+
 	"webgx/internal/auth"
 	"webgx/internal/conf"
 	"webgx/internal/db"
 	"webgx/internal/flag"
 	"webgx/internal/srv"
 	"webgx/internal/task"
-
-	"github.com/natholdallas/natools4go/flow"
 )
 
 // @title						webgx
