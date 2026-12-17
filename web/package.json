@@ -14,9 +14,9 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@sdk/apiclient": "workspace:^",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.3"
   }
 }
