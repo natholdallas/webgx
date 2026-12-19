@@ -1,13 +1,46 @@
-/bin
+# ---- OS ----
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---- Editors / IDEs ----
+.idea/
+.vscode/
+.fleet/
+*.iml
+*.swp
+*.swo
+*~
+
+# ---- Logs ----
 /logs
+*.log
+
+# ---- Environment / local overrides ----
+.env
+.env.*
+*.local
+
+# ---- Dependencies ----
+node_modules/
+
+# ---- Build output ----
+/bin
+/dist
+*.exe
+*.test
+*.out
+coverage.out
+
+# ---- Generated assets ----
+/docs
 /media
+
+# ---- Local deployment config (templates live in assets/) ----
 /conf.toml
 /conf.server.toml
 /deploy.conf
-/docs
-.DS_Store
-.idea/
-node_modules/
 
-# WeChat Pay keys (private material; the template ships empty paths)
-/assets/wechat/*.pem
+# ---- Secrets: WeChat Pay keys (template ships empty paths) ----
+/assets/wechat/*
+!/assets/wechat/.gitkeep

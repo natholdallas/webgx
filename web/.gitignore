@@ -1,4 +1,4 @@
-# Nuxt dev/build outputs
+# ---- Nuxt dev/build outputs ----
 .output
 .data
 .nuxt
@@ -6,28 +6,43 @@
 .cache
 .vite
 .bin
+.turbo
 dist
 
-# Node dependencies
+# ---- Node dependencies ----
 node_modules
 
-# Logs
+# ---- Logs ----
 logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Misc
-.DS_Store
-.fleet
-.idea
+# ---- Build caches / coverage ----
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+coverage
 
-# Local env files
+# ---- Local env files ----
 .env
 .env.*
 # !.env.example
 
-# Generated API SDK (alova) — the runtime next to these dirs is committed
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- Editors / IDEs ----
+.vscode
+.fleet
+.idea
+
+# ---- Generated API SDK (alova) — the runtime next to these dirs is committed ----
 packages/sdk/src/usr
 packages/sdk/src/adm
 
-# Tauri / Android/Kotlin build outputs
+# ---- Tauri / Android/Kotlin build outputs ----
 .kotlin
