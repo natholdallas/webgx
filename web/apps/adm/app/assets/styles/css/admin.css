@@ -33,6 +33,13 @@
   display: none;
 }
 
+/* Vuetify's bordered cards still carry the elevated variant's shadow, since
+   `.v-card--variant-elevated` is declared after `.v-card--border` at equal
+   specificity. Keep the hairline border, drop the redundant shadow. */
+.v-card--border {
+  box-shadow: none;
+}
+
 /* VDataTable's `height` prop sizes the wrapper, but the table root itself is
    auto-height, so the wrapper's percentage cannot resolve. The card is the
    flex item with a definite height; make the table fill it so the wrapper
