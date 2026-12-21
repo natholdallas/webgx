@@ -1,5 +1,19 @@
 <script setup lang="ts">
-import { KeyRound, Link2, Lock, Palette, Pencil, ShieldCheck, UserRound } from '@lucide/vue'
+import {
+  CalendarDays,
+  GitBranch,
+  Hash,
+  KeyRound,
+  Languages,
+  Lock,
+  Mail,
+  Palette,
+  Pencil,
+  Send,
+  ShieldCheck,
+  SunMoon,
+  UserRound,
+} from '@lucide/vue'
 import { locales } from '~/lib/locale'
 import { ResetPasswordForm } from '~/lib/forms'
 import { api, ProfileIn } from '@sdk/client/usr'
@@ -107,137 +121,119 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
 </script>
 
 <template>
-  <ComCtl :loading="finding" class="p-4 lg:p-6" scroll>
-    <div class="mx-auto flex max-w-4xl flex-col gap-6">
+  <ComCtl :loading="finding" scroll class="p-4 md:p-6">
+    <div class="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <div class="space-y-1">
         <h1 class="text-2xl font-semibold tracking-tight">{{ $t('settings') }}</h1>
         <p class="text-sm text-muted-foreground">{{ $t('settings.desc') }}</p>
       </div>
 
-      <UiCard class="relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-primary/5"
-        />
-        <UiCardContent class="relative flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-6">
-          <ProfileAvatarUpload v-model="profile.avatar" class="shrink-0" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-xl font-semibold tracking-tight">
-              {{ profile.username || $t('settings.no.username') }}
-            </p>
-            <div class="mt-1 flex flex-wrap items-center gap-2">
-              <UiBadge variant="secondary" class="font-mono">ID {{ profile.id || '—' }}</UiBadge>
-            </div>
-          </div>
-          <UiButton variant="outline" class="self-start sm:self-center" @click="openEdit">
-            <Pencil class="size-4" />{{ $t('settings.edit.profile') }}
-          </UiButton>
-        </UiCardContent>
-      </UiCard>
-
-      <UiTabs v-model="section" class="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <UiTabsList
-          class="h-auto w-full justify-start overflow-x-auto p-1.5 lg:sticky lg:top-0 lg:w-full lg:flex-col lg:items-stretch"
-        >
+      <UiTabs v-model="section" class="gap-4">
+        <UiTabsList class="flex h-auto w-full justify-start gap-1 rounded-lg bg-muted/60 p-1">
           <UiTabsTrigger
             v-for="tab in tabs"
             :key="tab.value"
             :value="tab.value"
-            class="h-auto justify-start gap-2 px-3 py-2 lg:flex-none"
+            class="h-auto flex-1 justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium"
           >
-            <component :is="tab.icon" class="size-4" />{{ $t(tab.label) }}
+            <component :is="tab.icon" class="size-4 shrink-0" />{{ $t(tab.label) }}
           </UiTabsTrigger>
         </UiTabsList>
 
-        <UiTabsContent value="profile" class="flex flex-col gap-4">
-          <UiCard>
-            <UiCardHeader class="space-y-1">
-              <UiCardTitle class="flex items-center gap-2 text-base">
-                <span class="flex size-8 items-center justify-center bg-muted text-muted-foreground">
+        <UiTabsContent value="profile" class="flex flex-col gap-6">
+          <section class="rounded-xl border bg-card p-4">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+              <ProfileAvatarUpload v-model="profile.avatar" class="shrink-0" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-lg font-semibold tracking-tight">
+                  {{ profile.username || $t('settings.no.username') }}
+                </p>
+                <p class="mt-0.5 font-mono text-xs text-muted-foreground">#{{ profile.id || '—' }}</p>
+              </div>
+              <UiButton variant="outline" size="sm" class="self-start sm:self-center" @click="openEdit">
+                <Pencil class="size-3.5" />{{ $t('settings.edit.profile') }}
+              </UiButton>
+            </div>
+          </section>
+
+          <section class="space-y-2">
+            <div class="space-y-0.5 px-1">
+              <h2 class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {{ $t('settings.account') }}
+              </h2>
+              <p class="text-xs text-muted-foreground">{{ $t('settings.account.desc') }}</p>
+            </div>
+            <div class="divide-y overflow-hidden rounded-xl border bg-card">
+              <div class="flex items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                   <UserRound class="size-4" />
                 </span>
-                {{ $t('settings.account') }}
-              </UiCardTitle>
-              <UiCardDescription>{{ $t('settings.account.desc') }}</UiCardDescription>
-            </UiCardHeader>
-            <UiCardContent class="divide-y">
-              <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div class="space-y-0.5">
-                  <span class="text-sm text-muted-foreground">{{ $t('user.username') }}</span>
-                  <p class="text-sm font-medium">{{ profile.username || $t('settings.no.username') }}</p>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-muted-foreground">{{ $t('user.username') }}</p>
+                  <p class="truncate text-sm font-medium">{{ profile.username || $t('settings.no.username') }}</p>
                 </div>
-                <UiButton variant="outline" size="sm" @click="openEdit">
+                <UiButton variant="ghost" size="sm" @click="openEdit">
                   <Pencil class="size-3.5" />{{ $t('update') }}
                 </UiButton>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div class="space-y-0.5">
-                  <span class="text-sm text-muted-foreground">{{ $t('settings.user.id') }}</span>
-                  <p class="font-mono text-sm">#{{ profile.id || '—' }}</p>
+              <div class="flex items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Hash class="size-4" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-muted-foreground">{{ $t('settings.user.id') }}</p>
+                  <p class="truncate font-mono text-sm">{{ profile.id || '—' }}</p>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div class="space-y-0.5">
-                  <span class="text-sm text-muted-foreground">{{ $t('settings.joined') }}</span>
-                  <p class="text-sm font-medium">{{ joined }}</p>
+              <div class="flex items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <CalendarDays class="size-4" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-muted-foreground">{{ $t('settings.joined') }}</p>
+                  <p class="truncate text-sm font-medium">{{ joined }}</p>
                 </div>
               </div>
-            </UiCardContent>
-          </UiCard>
+            </div>
+          </section>
         </UiTabsContent>
 
-        <UiTabsContent value="privacy" class="flex flex-col gap-4">
-          <UiCard>
-            <UiCardHeader class="space-y-1">
-              <UiCardTitle class="flex items-center gap-2 text-base">
-                <span class="flex size-8 items-center justify-center bg-muted text-muted-foreground">
-                  <Lock class="size-4" />
-                </span>
-                {{ $t('settings.change.password') }}
-              </UiCardTitle>
-              <UiCardDescription>{{ $t('settings.change.password.desc') }}</UiCardDescription>
-            </UiCardHeader>
-            <UiCardContent>
-              <div class="flex flex-wrap items-center justify-between gap-4">
-                <div class="flex items-center gap-3">
-                  <span class="grid size-10 place-items-center bg-muted text-muted-foreground">
-                    <KeyRound class="size-4" />
-                  </span>
-                  <div class="space-y-0.5">
-                    <p class="text-sm font-medium">{{ $t('settings.password') }}</p>
-                    <p class="font-mono tracking-[0.3em] text-muted-foreground">••••••••••</p>
-                  </div>
-                </div>
-                <UiButton variant="outline" size="sm" @click="openPwd">
-                  <Lock class="size-3.5" />{{ $t('settings.change.password') }}
-                </UiButton>
+        <UiTabsContent value="privacy" class="flex flex-col gap-6">
+          <section class="rounded-xl border bg-card">
+            <div class="flex flex-wrap items-center gap-3 p-4">
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                <KeyRound class="size-4" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">{{ $t('settings.password') }}</p>
+                <p class="text-xs text-muted-foreground">{{ $t('settings.change.password.desc') }}</p>
               </div>
-            </UiCardContent>
-          </UiCard>
+              <UiButton variant="outline" size="sm" @click="openPwd">
+                <Lock class="size-3.5" />{{ $t('settings.change.password') }}
+              </UiButton>
+            </div>
+          </section>
 
-          <UiCard v-if="!isTauri">
-            <UiCardHeader class="space-y-1">
-              <UiCardTitle class="flex items-center gap-2 text-base">
-                <span class="flex size-8 items-center justify-center bg-muted text-muted-foreground">
-                  <Link2 class="size-4" />
-                </span>
+          <section v-if="!isTauri" class="space-y-2">
+            <div class="space-y-0.5 px-1">
+              <h2 class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {{ $t('settings.oauth') }}
-              </UiCardTitle>
-              <UiCardDescription>{{ $t('settings.oauth.desc') }}</UiCardDescription>
-            </UiCardHeader>
-            <UiCardContent class="divide-y">
-              <div
-                v-if="google?.enabled"
-                class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div class="space-y-0.5">
-                  <div class="flex items-center gap-2">
+              </h2>
+              <p class="text-xs text-muted-foreground">{{ $t('settings.oauth.desc') }}</p>
+            </div>
+            <div class="divide-y overflow-hidden rounded-xl border bg-card">
+              <div v-if="google?.enabled" class="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Mail class="size-4" />
+                </span>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="text-sm font-medium">{{ $t('oauth.google') }}</span>
                     <UiBadge :variant="boundGoogle ? 'secondary' : 'outline'">
                       {{ boundGoogle ? $t('oauth.bound') : $t('oauth.bind.desc') }}
                     </UiBadge>
                   </div>
-                  <p class="text-sm text-muted-foreground">
+                  <p class="truncate text-xs text-muted-foreground">
                     {{ boundGoogle ? profile.googleEmail || $t('settings.oauth.hint') : $t('settings.oauth.hint') }}
                   </p>
                 </div>
@@ -255,18 +251,18 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
                 </UiButton>
               </div>
 
-              <div
-                v-if="github?.enabled"
-                class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div class="space-y-0.5">
-                  <div class="flex items-center gap-2">
+              <div v-if="github?.enabled" class="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <GitBranch class="size-4" />
+                </span>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="text-sm font-medium">{{ $t('oauth.github') }}</span>
                     <UiBadge :variant="boundGitHub ? 'secondary' : 'outline'">
                       {{ boundGitHub ? $t('oauth.bound') : $t('oauth.bind.desc') }}
                     </UiBadge>
                   </div>
-                  <p class="text-sm text-muted-foreground">
+                  <p class="truncate text-xs text-muted-foreground">
                     {{
                       boundGitHub
                         ? profile.githubName || profile.githubEmail || $t('settings.oauth.hint')
@@ -288,18 +284,18 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
                 </UiButton>
               </div>
 
-              <div
-                v-if="telegram?.enabled"
-                class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div class="space-y-0.5">
-                  <div class="flex items-center gap-2">
+              <div v-if="telegram?.enabled" class="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Send class="size-4" />
+                </span>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="text-sm font-medium">{{ $t('oauth.telegram') }}</span>
                     <UiBadge :variant="boundTelegram ? 'secondary' : 'outline'">
                       {{ boundTelegram ? $t('oauth.bound') : $t('oauth.bind.desc') }}
                     </UiBadge>
                   </div>
-                  <p class="text-sm text-muted-foreground">
+                  <p class="truncate text-xs text-muted-foreground">
                     {{ boundTelegram ? profile.telegramName || $t('settings.oauth.hint') : $t('settings.oauth.hint') }}
                   </p>
                 </div>
@@ -321,47 +317,50 @@ const { loading: unbinding, send: unbind } = useRequest((platform: string) => ap
 
               <p
                 v-if="!google?.enabled && !github?.enabled && !telegram?.enabled"
-                class="py-3 text-sm text-muted-foreground"
+                class="px-4 py-3 text-sm text-muted-foreground"
               >
                 {{ $t('oauth.disabled') }}
               </p>
-            </UiCardContent>
-          </UiCard>
+            </div>
+          </section>
         </UiTabsContent>
 
-        <UiTabsContent value="appearance" class="flex flex-col gap-4">
-          <UiCard>
-            <UiCardHeader class="space-y-1">
-              <UiCardTitle class="flex items-center gap-2 text-base">
-                <span class="flex size-8 items-center justify-center bg-muted text-muted-foreground">
-                  <Palette class="size-4" />
+        <UiTabsContent value="appearance" class="flex flex-col gap-6">
+          <div class="space-y-0.5 px-1">
+            <h2 class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{ $t('settings.appearance') }}
+            </h2>
+            <p class="text-xs text-muted-foreground">{{ $t('settings.appearance.desc') }}</p>
+          </div>
+          <section class="overflow-hidden rounded-xl border bg-card">
+            <div class="space-y-3 p-4">
+              <div class="flex items-center gap-3">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <SunMoon class="size-4" />
                 </span>
-                {{ $t('settings.appearance') }}
-              </UiCardTitle>
-              <UiCardDescription>{{ $t('settings.appearance.desc') }}</UiCardDescription>
-            </UiCardHeader>
-            <UiCardContent class="flex flex-col gap-5">
-              <div class="space-y-2.5">
                 <div class="space-y-0.5">
-                  <span class="text-sm font-medium">{{ $t('settings.theme') }}</span>
-                  <p class="text-sm text-muted-foreground">{{ $t('settings.theme.desc') }}</p>
+                  <p class="text-sm font-medium">{{ $t('settings.theme') }}</p>
+                  <p class="text-xs text-muted-foreground">{{ $t('settings.theme.desc') }}</p>
                 </div>
-                <ThemeSelect />
               </div>
-              <UiSeparator />
-              <div class="flex flex-wrap items-center justify-between gap-4">
-                <div class="space-y-0.5">
-                  <span class="text-sm font-medium">{{ $t('locale') }}</span>
-                  <p class="text-sm text-muted-foreground">{{ $t('locale.desc') }}</p>
-                </div>
-                <SwitchLang
-                  :options="Object.values(locales).map(({ k, v }) => ({ label: $t(k), key: k, value: v }))"
-                  :value="$t(locales[$i18n.locale].k)"
-                  @update="$i18n.setLocale"
-                />
+              <ThemeSelect />
+            </div>
+            <UiSeparator />
+            <div class="flex flex-wrap items-center gap-3 px-4 py-3">
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                <Languages class="size-4" />
+              </span>
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <p class="text-sm font-medium">{{ $t('locale') }}</p>
+                <p class="text-xs text-muted-foreground">{{ $t('locale.desc') }}</p>
               </div>
-            </UiCardContent>
-          </UiCard>
+              <SwitchLang
+                :options="Object.values(locales).map(({ k, v }) => ({ label: $t(k), key: k, value: v }))"
+                :value="$t(locales[$i18n.locale].k)"
+                @update="$i18n.setLocale"
+              />
+            </div>
+          </section>
         </UiTabsContent>
       </UiTabs>
 

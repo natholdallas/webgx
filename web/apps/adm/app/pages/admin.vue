@@ -97,7 +97,7 @@ function askRemove(item: Admin) {
 </script>
 
 <template>
-  <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
+  <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-2 lg:p-3">
     <AppPageHeader
       icon="mdi-shield-account"
       :title="$t('urls.admin')"

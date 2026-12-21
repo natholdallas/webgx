@@ -31,11 +31,11 @@ const bars = ['w-3/4', 'w-1/2', 'w-2/3']
       type="button"
       role="radio"
       :aria-checked="modeStore === opt.value"
-      class="group flex flex-col overflow-hidden border bg-card p-2 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="group flex flex-col overflow-hidden rounded-lg border bg-card p-2 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :class="modeStore === opt.value ? 'border-primary ring-1 ring-primary' : 'border-border'"
       @click="modeStore = opt.value"
     >
-      <span class="relative block h-24 overflow-hidden border">
+      <span class="relative block h-24 overflow-hidden rounded-md border">
         <span v-if="opt.value === 'auto'" class="flex h-full">
           <span v-for="half in halves" :key="half" class="flex h-full w-1/2" :class="preview[half].shell">
             <span class="h-full w-3 shrink-0" :class="preview[half].side" />

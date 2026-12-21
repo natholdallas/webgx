@@ -66,7 +66,7 @@ const localeOptions = Object.values(Locale).map((l) => ({
 </script>
 
 <template>
-  <ComCtl :loading="finding" class="flex w-full flex-col gap-6 p-3 lg:p-4 scroll">
+  <ComCtl :loading="finding" class="flex w-full flex-col gap-6 p-2 lg:p-3 scroll">
     <AppPageHeader icon="mdi-cog" :title="$t('urls.settings')" :description="$t('settings.desc')" />
 
     <div class="grid gap-6 lg:grid-cols-2">

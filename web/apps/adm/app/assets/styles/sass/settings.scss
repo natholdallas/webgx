@@ -1,5 +1,8 @@
 @use 'vuetify/settings' with (
   $color-pack: true,
+  // Tighter corners than Vuetify's 4px default: 2px component radius,
+  // 4px `lg` cards, 12px `xl`.
+  $border-radius-root: 2px,
   // Utilities stay enabled (the default map): they generate the typography
   // scale (text-body-medium, ...) and the helper classes the admin markup uses
   // (text-truncate, text-medium-emphasis, d-none/d-sm-block). Tailwind utilities

@@ -6,7 +6,7 @@ definePageMeta({
 </script>
 
 <template>
-  <ComCtl class="flex w-full flex-col gap-4 p-3 lg:p-4">
+  <ComCtl class="flex w-full flex-col gap-4 p-2 lg:p-3">
     <AppPageHeader icon="mdi-database-cog" :title="$t('urls.sysconf')" />
 
     <VCard border rounded="lg" class="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">

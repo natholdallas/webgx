@@ -18,7 +18,7 @@ const quickLinks = [
 </script>
 
 <template>
-  <ComCtl :loading="loading" class="flex w-full flex-col gap-6 p-3 lg:p-4 scroll">
+  <ComCtl :loading="loading" class="flex w-full flex-col gap-6 p-2 lg:p-3 scroll">
     <AppPageHeader icon="mdi-view-dashboard" :title="$t('dashboard.title')" :description="$t('dashboard.desc')">
       <template #actions>
         <VChip color="success" variant="tonal" prepend-icon="mdi-circle">{{ $t('dashboard.live') }}</VChip>

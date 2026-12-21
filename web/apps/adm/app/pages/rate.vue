@@ -33,7 +33,7 @@ const headers = computed(() => [
 </script>
 
 <template>
-  <ComCtl :loading="[loading, syncing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
+  <ComCtl :loading="[loading, syncing]" class="flex w-full flex-col gap-4 p-2 lg:p-3">
     <AppPageHeader icon="mdi-currency-usd" :title="$t('urls.rate')" :description="$t('rate.desc')" :count="data.total">
       <template #actions>
         <VBtn

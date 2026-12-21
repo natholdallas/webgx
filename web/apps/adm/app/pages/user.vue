@@ -97,7 +97,7 @@ function askRemove(item: User) {
 </script>
 
 <template>
-  <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
+  <ComCtl :loading="[loading, resetting]" class="flex w-full flex-col gap-4 p-2 lg:p-3">
     <AppPageHeader icon="mdi-account-group" :title="$t('urls.user')" :description="$t('user.desc')" :count="data.total">
       <template #actions>
         <VBtn color="primary" prepend-icon="mdi-plus" class="text-none" @click="sc = true">{{ $t('create') }}</VBtn>

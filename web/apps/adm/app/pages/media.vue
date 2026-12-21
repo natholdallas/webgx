@@ -127,7 +127,7 @@ function askRemove(item: Media) {
 </script>
 
 <template>
-  <ComCtl :loading="[loading, uploading, removing]" class="flex w-full flex-col gap-4 p-3 lg:p-4">
+  <ComCtl :loading="[loading, uploading, removing]" class="flex w-full flex-col gap-4 p-2 lg:p-3">
     <AppPageHeader
       icon="mdi-image-multiple"
       :title="$t('urls.media')"
