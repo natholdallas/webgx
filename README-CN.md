@@ -96,6 +96,8 @@
 
 ```bash
 # Rename the template to your project name.
+# renewal 会去掉 git 子模块绑定：web/packages/natholdallas 会被下载为普通文件
+# 放进新仓库（不再有 .gitmodules）。
 # --no-backup skips the pre-renewal git bundle + conf.toml copy (the clone's
 # template history is not worth keeping; use it only on a throwaway clone).
 ./main.sh renewal my-awesome-project --no-backup
@@ -376,7 +378,7 @@ webgx/
 │   │       └── 📁 app/         #    Pages, components, stores, lib/sdk
 │   └── 📁 packages/            # Shared workspace packages
 │       ├── 📁 apiclient/       #  alova/wormhole SDK generator (swagger → SDK)
-│       └── 📁 natholdallas/    #  Git submodule of shared Nuxt modules
+│       └── 📁 natholdallas/    #  Shared Nuxt modules（子模块；renewal 后转为普通文件）
 ├── 📁 assets/                  # Templates & service units
 │   ├── run.service             # Systemd service unit template
 │   ├── conf.toml               # Default config template

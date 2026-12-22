@@ -1227,6 +1227,35 @@ replace_project_name() {
     done
 }
 
+# Download the shared Nuxt modules repository and place its files directly in
+# $2 without .git metadata, so the project owns them as regular files instead
+# of binding a git submodule.
+download_shared_modules() {
+  local url=$1 dest=$2 tmp
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/${pname}-natholdallas.XXXXXX") || {
+    error "cannot create temp dir for shared modules"
+    return 1
+  }
+  if ! git clone --depth 1 -- "$url" "$tmp"; then
+    rm -rf "$tmp"
+    error "Failed to download shared modules from '$url'"
+    return 1
+  fi
+  rm -rf "$tmp/.git"
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")" || {
+    rm -rf "$tmp"
+    return 1
+  }
+  if ! cp -a "$tmp/." "$dest/"; then
+    rm -rf "$tmp" "$dest"
+    error "Failed to copy shared modules into '$dest'"
+    return 1
+  fi
+  rm -rf "$tmp"
+  info "Downloaded shared modules into $dest (no submodule binding)"
+}
+
 renewal() {
   local new_name="" skip_backup=false arg
   for arg in "$@"; do
@@ -1277,6 +1306,7 @@ renewal() {
   fi
   echo -e "3. RE-INIT: A new git repository will be initialized in this directory."
   echo -e "4. CONFIG: .env files will be recreated from assets/; conf.toml and conf.server.toml are kept, including their [db] name."
+  echo -e "5. SHARED MODULES: web/packages/natholdallas will be downloaded as regular files (no .gitmodules / submodule)."
   echo "--------------------------------------------------"
 
   # prompt for user confirmation
@@ -1311,10 +1341,22 @@ renewal() {
         fi
       fi
     fi
+    # Fetch shared modules while the original repository is still intact, so a
+    # download failure aborts before .git is deleted.
+    local shared_url="https://github.com/natholdallas/nuxt-modules.git" configured_url
+    if [ -f .gitmodules ]; then
+      configured_url=$(git config --file .gitmodules --get submodule.web/packages/natholdallas.url 2>/dev/null || true)
+      if [ -n "$configured_url" ]; then
+        shared_url="$configured_url"
+      fi
+    fi
+    if ! download_shared_modules "$shared_url" web/packages/natholdallas; then
+      error "Shared module download failed; aborting before .git is deleted."
+      return 1
+    fi
     # reset git directory
     rm -rf .git
-    rm -rf web/packages/natholdallas
-    rm .gitmodules
+    rm -f .gitmodules
     replace_project_name "$pname" "$new_name"
     # sed pointed [db] name at the new project. Keep the existing database when
     # a backup preserved it; otherwise sanitize the new name, because the DB
@@ -1328,12 +1370,9 @@ renewal() {
     else
       info "conf.toml/conf.server.toml [db] name set to '$db_target' (bare identifier)"
     fi
-    # initialize git repository
+    # initialize git repository; shared modules were downloaded as plain files
+    # before .git was deleted, so no submodule entry is created.
     git init || return 1
-    git submodule add https://github.com/natholdallas/nuxt-modules.git web/packages/natholdallas || {
-      error "git submodule add failed; re-run it inside web/packages/natholdallas' parent."
-      return 1
-    }
     # copy file
     copyfile || return 1
     # initialize project
