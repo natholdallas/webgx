@@ -98,9 +98,9 @@
 # Rename the template to your project name.
 # renewal drops the git submodule binding: web/packages/natholdallas is
 # downloaded into the new repo as regular files (no .gitmodules).
-# --no-backup skips the pre-renewal git bundle + conf.toml copy (the clone's
+# no-backup skips the pre-renewal git bundle + conf.toml copy (the clone's
 # template history is not worth keeping; use it only on a throwaway clone).
-./main.sh renewal my-awesome-project --no-backup
+./main.sh renewal my-awesome-project no-backup
 ```
 
 To rename an existing project in place — keeping `.git` history, the submodule and
@@ -113,18 +113,34 @@ each config's `[db]` name — use `rename` instead of the destructive `renewal`:
 ### Development
 
 ```bash
-# Start all services (backend + user + admin)
+# Start or reuse the local dev stack (idempotent; allocates/reuses a per-repo port slot)
 ./main.sh dev
 
-# Stop development services
+# Show this repo's instance, ports and URLs (exit 0 healthy / 1 unhealthy / 2 not running)
+./main.sh dev status
+
+# Open all apps (default), one app, or API swagger in the browser
+./main.sh dev open            # all apps
+./main.sh dev open usr
+./main.sh dev open adm
+./main.sh dev open api
+
+# Recreate or stop only this repo's instance
+./main.sh dev restart
 ./main.sh dev stop
 ```
 
-> `./main.sh dev` spawns a `tmux` session with three windows:
->
-> - **Window 0**: Go backend hot-reload (gowatch)
-> - **Window 1**: Admin frontend (port 3001)
-> - **Window 2**: User frontend (port 3000)
+> `./main.sh dev` allocates a free port slot (20000–29999: api + one port per
+> app) the first time, stores it in the gitignored `.dev.local` (with
+> `DEV_API_URL`, `DEV_USR_URL`, `DEV_ADM_URL`, ...), patches the local
+> `conf.toml` (`[app] port` and `[cors] dev`), and injects `DEV_PORT` /
+> `NUXT_PUBLIC_API_BASE` into each frontend. The tmux session is
+> `<pname>-<repo-hash>` (window 0 is Go backend hot-reload via gowatch, then one
+> window per app), so multiple projects/clones can run side by side without
+> fighting over 3000/3001/8080. Ports are reused on restart and a healthy
+> instance is reused by another `./main.sh dev`. Tauri spot checks attach to
+> the running frontend with `./main.sh dev tauri [usr|adm]` (also
+> `pnpm dev:tauri`); web tests remain the main gate.
 
 ### Build & Deploy
 
@@ -132,8 +148,8 @@ each config's `[db]` name — use `rename` instead of the destructive `renewal`:
 ./main.sh build                # Build backend + both frontends (SSG)
 ./main.sh docs                 # Regenerate Swagger + frontend SDK (alova/wormhole)
 ./main.sh deploy               # Build, sync & (re)start the remote service
-./main.sh deploy --skip-build  # Deploy without rebuilding
-./main.sh deploy --force-service # Overwrite an existing systemd service file
+./main.sh deploy skip-build  # Deploy without rebuilding
+./main.sh deploy force-service # Overwrite an existing systemd service file
 ```
 
 > 🚢 `deploy` targets **Systemd by default** (into `/srv/http/<name>`, registered as a
@@ -305,7 +321,7 @@ app's own site domain — explicit `app_env` entries win.
 points at `localhost` / `127.0.0.1` / `example.com|org|net` (or is unset). Fix it by setting
 `domain_api` / `domain_usr` / `domain_adm`, by adding an `app_env` override, or by using
 `NUXT_PUBLIC_API_BASE=same-origin` when the frontend and API share one host.
-`--allow-placeholder-env` bypasses the check; `build` only warns.
+`allow-placeholder-env` bypasses the check; `build` only warns.
 
 ### Other switches
 
@@ -329,9 +345,9 @@ process never comes up behind a site config that points at the old tree. Every r
 checked: a failed transfer, a corrupt zip, a rejected nginx/caddy config or a service that
 does not become active fails the deploy (per server) instead of reporting success.
 
-- `--skip-build` reuses previous artifacts — each app's `dist/.built-for` marker warns when
+- `skip-build` reuses previous artifacts — each app's `dist/.built-for` marker warns when
   they were built for a different server
-- `--force-service` overwrites an existing systemd unit file (systemctl mode only)
+- `force-service` overwrites an existing systemd unit file (systemctl mode only)
 - `./main.sh webconf [server]` installs/reloads the web config without redeploying
 - the remote `conf.toml` is never overwritten by `deploy`: it is uploaded from
   `conf.server.toml` once, when missing — use `synconf` to re-sync it on demand
@@ -343,11 +359,11 @@ does not become active fails the deploy (per server) instead of reporting succes
 
 ### `initremote`
 
-Creates a GitHub repo (private by default), binds `origin`, and sets upstream — it never pushes.
+Creates a GitHub repo (prompts for public, default private), binds `origin`, and sets upstream — it never pushes.
 
 ```bash
-./main.sh initremote                  # private repo named $pname
-./main.sh initremote my-app --public  # public repo named my-app
+./main.sh initremote               # repo named $pname (prompts for visibility)
+./main.sh initremote my-app        # repo named my-app (prompts for visibility)
 # later: ./main.sh push "commit message"
 ```
 
@@ -390,6 +406,7 @@ webgx/
 │   ├── run.service             # Systemd service unit template
 │   ├── conf.toml               # Default config template
 │   ├── deploy.conf             # Default deploy configuration template
+│   ├── patch-dev-conf.awk      # Dev-only conf.toml patcher (port + cors.dev)
 │   └── nuxt.env                # Default frontend env vars
 └── 📁 docs/                    # Swagger docs (swagger.json)
 ```

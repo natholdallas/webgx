@@ -50,7 +50,7 @@ srv_host=""
 ssh_target=""               # ssh target
 SUDO=""                     # remote command prefix (root skips sudo)
 build_mode="build"          # build | deploy (drives placeholder-env strictness)
-allow_placeholder_env=false # set by deploy --allow-placeholder-env
+allow_placeholder_env=false # set by deploy allow-placeholder-env
 current_cmd=""              # dispatched command (drives on_interrupt)
 
 success() { echo -e "\033[0;32m[SUCCESS]\033[0m $1"; }
@@ -184,34 +184,901 @@ list() {
   [ "$shown" = true ] || echo "  (none set in deploy.conf)"
 }
 
-dev() {
-  current_cmd=dev
-  command -v tmux >/dev/null 2>&1 || {
-    error "tmux not installed"
-    return 1
-  }
-  if [ "$2" = "restart" ]; then
-    warn "Restarting tmux session: $pname"
-    tmux kill-session -t "$pname" 2>/dev/null
-  fi
-  if [ "$2" = "stop" ]; then
-    warn "Stopping tmux session: $pname"
-    tmux kill-session -t "$pname" 2>/dev/null
+# ---- local dev lifecycle ----
+# Each repo owns one instance, recorded in the gitignored .dev.local:
+#   - a free port slot in 20000-29999 (api + one port per apps[] entry)
+#   - a tmux session name derived from the repo path (${pname}-<hash>)
+#   - the local conf.toml [app] port and [cors] dev origins are wired to it
+# `dev` is idempotent: a healthy instance is reused; a stale state is cleaned;
+# a foreign session/port owner is never killed or reused.
+dev_state_file=.dev.local
+dev_port_min=20000
+dev_port_slots=625       # 625 * 16 = 10000: 20000..29999
+dev_port_stride=16       # api + up to 15 apps
+dev_max_apps=15
+dev_ready_timeout=60
+dev_lock_timeout=120
+dev_created_session=""
+
+dev_repo_hash() {
+  printf '%s' "$PWD" | cksum | awk '{print $1}'
+}
+
+dev_session_name() {
+  local hash
+  hash=$(dev_repo_hash) || return 1
+  printf '%s-%08d' "$pname" "$((hash % 100000000))"
+}
+
+dev_runtime_dir() {
+  local dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+  if [ -n "$dir" ] && [ -d "$dir" ] && [ -w "$dir" ]; then
+    printf '%s' "$dir"
     return 0
   fi
-  if tmux has-session -t "$pname" 2>/dev/null; then
-    warn "Session $pname already exists."
+  dir="${TMPDIR:-/tmp}"
+  if [ -d "$dir" ] && [ -w "$dir" ]; then
+    printf '%s' "$dir"
+    return 0
+  fi
+  error "no writable runtime directory for dev locks (set TMPDIR or XDG_RUNTIME_DIR)"
+  return 1
+}
+
+dev_require_common_tools() {
+  local missing="" tool has_port=false
+  for tool in tmux curl awk cksum cmp; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=" $tool"
+  done
+  for tool in ss lsof; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      has_port=true
+      break
+    fi
+  done
+  [ "$has_port" = true ] || missing+=" ss/lsof"
+  if [ -n "$missing" ]; then
+    error "dev requires:$missing"
+    return 1
+  fi
+  return 0
+}
+
+dev_require_flock() {
+  command -v flock >/dev/null 2>&1 || {
+    error "flock is required for local dev locks"
+    return 1
+  }
+}
+
+dev_require_start_tools() {
+  local missing="" tool
+  for tool in gowatch pnpm; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=" $tool"
+  done
+  if [ -n "$missing" ]; then
+    error "dev start requires:$missing (run ./main.sh init)"
+    return 1
+  fi
+  return 0
+}
+
+dev_port_in_use() {
+  local port="$1" out
+  if command -v ss >/dev/null 2>&1; then
+    out=$(ss -ltnH "sport = :$port" 2>/dev/null) || return 2
+    [ -n "$out" ]
     return
   fi
-  tmux new-session -d -s "$pname" -n "go" && tmux send-keys -t "$pname:0" 'gowatch -o bin/backend' C-m
-  local i=1 entry name path
+  command -v lsof >/dev/null 2>&1 || return 2
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+dev_listener_pids() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u
+  else
+    lsof -nP -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u
+  fi
+}
+
+dev_pid_cwd() {
+  local pid="$1"
+  if [ -L "/proc/$pid/cwd" ]; then
+    readlink "/proc/$pid/cwd" 2>/dev/null || true
+    return 0
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | awk '/^n/ { print substr($0, 2); exit }'
+  fi
+  return 0
+}
+
+dev_path_in_root() {
+  local path="$1" root="${2:-$PWD}"
+  [ -n "$path" ] || return 1
+  root="${root%/}"
+  case "$path" in
+  "$root" | "$root"/*) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+
+dev_port_owned_by_root() {
+  local port="$1" pid cwd pids rc
+  dev_port_in_use "$port"
+  rc=$?
+  [ "$rc" -eq 0 ] || return 1
+  pids=$(dev_listener_pids "$port") || pids=""
+  [ -n "$pids" ] || return 1
+  while IFS= read -r pid; do
+    [ -n "$pid" ] || continue
+    [[ $pid =~ ^[0-9]+$ ]] || return 1
+    cwd=$(dev_pid_cwd "$pid")
+    [ -n "$cwd" ] || return 1
+    dev_path_in_root "$cwd" || return 1
+  done <<<"$pids"
+  return 0
+}
+
+dev_http_ok() {
+  curl -fsS --max-time 2 -o /dev/null "$1" >/dev/null 2>&1
+}
+
+dev_derive_ports() {
+  local i=0 entry name port
+  DEV_APP_NAMES=()
+  DEV_APP_PORTS=()
+  DEV_APP_URLS=()
   for entry in "${apps[@]}"; do
-    IFS='|' read -r name path _ _ <<<"$entry"
-    tmux new-window -t "$pname:$i" -n "$name" &&
-      tmux send-keys -t "$pname:$i" "cd $(printf '%q' "$path") && pnpm dev" C-m
+    IFS='|' read -r name _ _ _ <<<"$entry"
+    port=$((DEV_API_PORT + 1 + i))
+    DEV_APP_NAMES+=("$name")
+    DEV_APP_PORTS+=("$port")
+    DEV_APP_URLS+=("http://localhost:$port")
     i=$((i + 1))
   done
-  info "Dev environment started in tmux session: $pname"
+  DEV_API_URL="http://localhost:$DEV_API_PORT"
+}
+
+dev_state_load() {
+  DEV_ROOT=""
+  DEV_SESSION=""
+  DEV_API_PORT=""
+  DEV_API_URL=""
+  DEV_APP_NAMES=()
+  DEV_APP_PORTS=()
+  DEV_APP_URLS=()
+  DEV_STARTED_AT=""
+  [ -f "$dev_state_file" ] || return 1
+  # shellcheck disable=SC1090
+  if ! source "$dev_state_file" 2>/dev/null; then return 1; fi
+  [ "${DEV_ROOT:-}" = "$PWD" ] || return 1
+  [ -n "${DEV_SESSION:-}" ] || return 1
+  case "$DEV_SESSION" in *[!A-Za-z0-9_-]*) return 1 ;; esac
+  [[ ${DEV_API_PORT:-} =~ ^[0-9]+$ ]] || return 1
+  [ "$DEV_API_PORT" -ge "$dev_port_min" ] && [ "$DEV_API_PORT" -le 29999 ] || return 1
+  dev_derive_ports
+  return 0
+}
+
+dev_state_save() {
+  local tmp started name var port i
+  tmp=$(mktemp "$PWD/.dev.local.XXXXXX") || return 1
+  started=$(date '+%Y-%m-%dT%H:%M:%S%z')
+  if ! {
+    printf '# Generated by ./main.sh dev - local dev runtime state (safe to source).\n'
+    printf 'DEV_ROOT=%q\n' "$PWD"
+    printf 'DEV_SESSION=%q\n' "$DEV_SESSION"
+    printf 'DEV_API_PORT=%q\n' "$DEV_API_PORT"
+    printf 'DEV_API_URL=%q\n' "$DEV_API_URL"
+    printf 'DEV_APP_NAMES=('
+    for name in "${DEV_APP_NAMES[@]}"; do printf ' %q' "$name"; done
+    printf ' )\n'
+    printf 'DEV_APP_PORTS=('
+    for port in "${DEV_APP_PORTS[@]}"; do printf ' %q' "$port"; done
+    printf ' )\n'
+    printf 'DEV_APP_URLS=('
+    for name in "${DEV_APP_URLS[@]}"; do printf ' %q' "$name"; done
+    printf ' )\n'
+    for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+      name="${DEV_APP_NAMES[$i]}"
+      var="${name^^}"
+      var="${var//-/_}"
+      if [[ $var =~ ^[A-Z][A-Z0-9_]*$ ]]; then
+        printf 'DEV_%s_PORT=%q\n' "$var" "${DEV_APP_PORTS[$i]}"
+        printf 'DEV_%s_URL=%q\n' "$var" "${DEV_APP_URLS[$i]}"
+      fi
+    done
+    printf 'DEV_STARTED_AT=%q\n' "$started"
+  } >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! mv -f "$tmp" "$dev_state_file"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  DEV_STARTED_AT=$started
+  return 0
+}
+
+dev_state_clear() {
+  rm -f "$dev_state_file"
+}
+
+dev_instance_healthy() {
+  local i
+  tmux has-session -t "=$DEV_SESSION" 2>/dev/null || return 1
+  dev_port_owned_by_root "$DEV_API_PORT" || return 1
+  dev_http_ok "$DEV_API_URL/favicon.ico" || return 1
+  for ((i = 0; i < ${#DEV_APP_PORTS[@]}; i++)); do
+    dev_port_owned_by_root "${DEV_APP_PORTS[$i]}" || return 1
+    dev_http_ok "${DEV_APP_URLS[$i]}/" || return 1
+  done
+  return 0
+}
+
+dev_status_report() {
+  local ok=true i label port url owned http
+  if tmux has-session -t "=$DEV_SESSION" 2>/dev/null; then
+    printf '  session %s: running\n' "$DEV_SESSION"
+  else
+    printf '  session %s: missing\n' "$DEV_SESSION"
+    ok=false
+  fi
+  port=$DEV_API_PORT
+  url="$DEV_API_URL/favicon.ico"
+  owned=no
+  http="not ready"
+  if dev_port_owned_by_root "$port"; then owned=yes; fi
+  if dev_http_ok "$url"; then http=ready; fi
+  printf '  %-4s port %s  owner=%s  http=%s  %s\n' api "$port" "$owned" "$http" "$DEV_API_URL"
+  if [ "$owned" != yes ] || [ "$http" != ready ]; then ok=false; fi
+  for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+    label="${DEV_APP_NAMES[$i]}"
+    port="${DEV_APP_PORTS[$i]}"
+    url="${DEV_APP_URLS[$i]}/"
+    owned=no
+    http="not ready"
+    if dev_port_owned_by_root "$port"; then owned=yes; fi
+    if dev_http_ok "$url"; then http=ready; fi
+    printf '  %-4s port %s  owner=%s  http=%s  %s\n' "$label" "$port" "$owned" "$http" "${DEV_APP_URLS[$i]}"
+    if [ "$owned" != yes ] || [ "$http" != ready ]; then ok=false; fi
+  done
+  [ "$ok" = true ]
+}
+
+dev_print_urls() {
+  local i
+  printf '  api  %s  (swagger: %s/doc/api/v1)\n' "$DEV_API_URL" "$DEV_API_URL"
+  for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+    printf '  %-4s %s\n' "${DEV_APP_NAMES[$i]}" "${DEV_APP_URLS[$i]}"
+  done
+  printf '  open ./main.sh dev open [api|%s]\n' "${DEV_APP_NAMES[*]}"
+}
+
+dev_print_pane_logs() {
+  local session="$1" w=0 total
+  total=$((${#DEV_APP_NAMES[@]} + 1))
+  while [ "$w" -lt "$total" ]; do
+    printf -- '--- pane %s ---\n' "$w" >&2
+    tmux capture-pane -p -t "=$session:$w" -S -40 >&2 2>/dev/null || true
+    w=$((w + 1))
+  done
+}
+
+dev_kill_created_session() {
+  [ -n "$dev_created_session" ] || return 0
+  tmux kill-session -t "=$dev_created_session" 2>/dev/null || true
+  dev_created_session=""
+}
+
+dev_session_owned_by_root() {
+  local session="$1" pane cwd found=false
+  tmux has-session -t "=$session" 2>/dev/null || return 1
+  while IFS= read -r pane; do
+    [ -n "$pane" ] || continue
+    cwd=$(dev_pid_cwd "$pane")
+    [ -n "$cwd" ] || return 1
+    dev_path_in_root "$cwd" || return 1
+    found=true
+  done < <(tmux list-panes -s -t "=$session" -F '#{pane_pid}' 2>/dev/null)
+  [ "$found" = true ]
+}
+
+dev_lock_repo() {
+  dev_require_flock || return 1
+  local runtime repo_hash lockpath
+  runtime=$(dev_runtime_dir) || return 1
+  repo_hash=$(dev_repo_hash) || return 1
+  lockpath="$runtime/${pname}-dev-${repo_hash}.lock"
+  if ! touch "$lockpath" 2>/dev/null; then
+    error "cannot create dev repo lock: $lockpath"
+    return 1
+  fi
+  exec 8>"$lockpath" || {
+    error "cannot open dev repo lock: $lockpath"
+    return 1
+  }
+  if ! flock -w "$dev_lock_timeout" 8; then
+    exec 8>&-
+    error "timed out waiting for the dev lock of this repo"
+    return 1
+  fi
+  return 0
+}
+
+dev_unlock_repo() {
+  exec 8>&- 2>/dev/null || true
+}
+
+dev_lock_global() {
+  dev_require_flock || return 1
+  local runtime lockpath
+  runtime=$(dev_runtime_dir) || return 1
+  lockpath="$runtime/dev-ports-${UID}.lock"
+  if ! touch "$lockpath" 2>/dev/null; then
+    error "cannot create global dev port lock: $lockpath"
+    return 1
+  fi
+  exec 9>"$lockpath" || {
+    error "cannot open global dev port lock: $lockpath"
+    return 1
+  }
+  if ! flock -w "$dev_lock_timeout" 9; then
+    exec 9>&-
+    error "timed out waiting for another dev start to release the port lock"
+    return 1
+  fi
+  return 0
+}
+
+dev_unlock_global() {
+  exec 9>&- 2>/dev/null || true
+}
+
+dev_base_available() {
+  local base="$1" count="$2" j port rc
+  for ((j = 0; j < count; j++)); do
+    port=$((base + j))
+    dev_port_in_use "$port"
+    rc=$?
+    case "$rc" in
+    0) return 1 ;;
+    1) ;;
+    *) return 2 ;;
+    esac
+  done
+  return 0
+}
+
+dev_alloc_ports() {
+  local preferred="${1:-}" count=$(( ${#apps[@]} + 1 ))
+  local start_slot k slot candidate base="" rc i=0 entry name port
+  if [ "${#apps[@]}" -gt "$dev_max_apps" ]; then
+    error "dev supports at most $dev_max_apps apps per port slot (found ${#apps[@]})"
+    return 1
+  fi
+  if [ -n "$preferred" ] && [[ $preferred =~ ^[0-9]+$ ]] &&
+    [ "$preferred" -ge "$dev_port_min" ] && [ $((preferred + count - 1)) -le 29999 ]; then
+    dev_base_available "$preferred" "$count"
+    rc=$?
+    case "$rc" in
+    0) base=$preferred ;;
+    1) ;;
+    2)
+      error "cannot inspect listening ports (ss/lsof failed)"
+      return 1
+      ;;
+    esac
+  fi
+  if [ -z "$base" ]; then
+    start_slot=$(dev_repo_hash) || return 1
+    start_slot=$((start_slot % dev_port_slots))
+    for ((k = 0; k < dev_port_slots; k++)); do
+      slot=$(((start_slot + k) % dev_port_slots))
+      candidate=$((dev_port_min + slot * dev_port_stride))
+      dev_base_available "$candidate" "$count"
+      rc=$?
+      case "$rc" in
+      0)
+        base=$candidate
+        break
+        ;;
+      1) ;;
+      *)
+        error "cannot inspect listening ports (ss/lsof failed)"
+        return 1
+        ;;
+      esac
+    done
+  fi
+  if [ -z "$base" ]; then
+    error "no free dev port slot in 20000-29999 (need $count contiguous ports)"
+    return 1
+  fi
+  DEV_API_PORT=$base
+  DEV_API_URL="http://localhost:$base"
+  DEV_APP_NAMES=()
+  DEV_APP_PORTS=()
+  DEV_APP_URLS=()
+  for entry in "${apps[@]}"; do
+    IFS='|' read -r name _ _ _ <<<"$entry"
+    port=$((base + 1 + i))
+    DEV_APP_NAMES+=("$name")
+    DEV_APP_PORTS+=("$port")
+    DEV_APP_URLS+=("http://localhost:$port")
+    i=$((i + 1))
+  done
+  return 0
+}
+
+dev_patch_conf() {
+  [ -f conf.toml ] || {
+    error "conf.toml missing - run ./main.sh copyfile first"
+    return 1
+  }
+  ensure_tmp_dir || return 1
+  local origins="tauri://localhost http://tauri.localhost https://tauri.localhost" port tmp_conf
+  for port in "${DEV_APP_PORTS[@]}"; do
+    origins+=" http://localhost:$port http://127.0.0.1:$port"
+  done
+  if ! awk -v api_port="$DEV_API_PORT" -v origins="$origins" \
+    -f assets/patch-dev-conf.awk conf.toml >"$tmp_dir/conf.toml.dev"; then
+    error "conf.toml dev patch failed (see patch-dev-conf above); fix conf.toml"
+    return 1
+  fi
+  if cmp -s conf.toml "$tmp_dir/conf.toml.dev"; then
+    return 0
+  fi
+  tmp_conf="$PWD/.conf.toml.dev.$$"
+  if ! cp -p conf.toml "$tmp_conf" || ! cp "$tmp_dir/conf.toml.dev" "$tmp_conf" || ! mv -f "$tmp_conf" conf.toml; then
+    rm -f "$tmp_conf"
+    error "cannot replace conf.toml with the dev-patched copy"
+    return 1
+  fi
+  info "conf.toml patched for dev (port $DEV_API_PORT, cors.dev origins)"
+  return 0
+}
+
+dev_ports_free() {
+  local port rc
+  for port in "$@"; do
+    dev_port_in_use "$port"
+    rc=$?
+    if [ "$rc" -ne 1 ]; then return 1; fi
+  done
+  return 0
+}
+
+dev_wait_ports_free() {
+  local timeout="$1" deadline
+  shift
+  deadline=$((SECONDS + timeout))
+  while :; do
+    if [ "$#" -eq 0 ] || dev_ports_free "$@"; then return 0; fi
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+dev_terminate_owned_listeners() {
+  local port pids pid cwd
+  for port in "$@"; do
+    pids=$(dev_listener_pids "$port") || pids=""
+    [ -n "$pids" ] || continue
+    while IFS= read -r pid; do
+      [ -n "$pid" ] || continue
+      cwd=$(dev_pid_cwd "$pid")
+      [ -n "$cwd" ] || continue
+      dev_path_in_root "$cwd" || continue
+      kill "$pid" 2>/dev/null || true
+    done <<<"$pids"
+  done
+}
+
+dev_terminate_session() {
+  local session="$1" ran=false
+  shift
+  if tmux has-session -t "=$session" 2>/dev/null; then
+    tmux kill-session -t "=$session" || {
+      error "failed to stop tmux session '$session'"
+      return 1
+    }
+    info "Stopped tmux session: $session"
+    ran=true
+  fi
+  if [ "$#" -eq 0 ]; then return 0; fi
+  if [ "$ran" = true ]; then
+    if ! dev_wait_ports_free 5 "$@"; then
+      dev_terminate_owned_listeners "$@"
+      if ! dev_wait_ports_free 3 "$@"; then
+        warn "ports still listening after stopping $session: $*"
+      fi
+    fi
+  else
+    dev_terminate_owned_listeners "$@"
+  fi
+  return 0
+}
+
+dev_wait_ready() {
+  local deadline
+  deadline=$((SECONDS + dev_ready_timeout))
+  while :; do
+    tmux has-session -t "=$DEV_SESSION" 2>/dev/null || return 1
+    if dev_instance_healthy; then return 0; fi
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+dev_start_locked() {
+  local preferred_base="${1:-}" summary i=0 entry name path session w=1 cmd
+  dev_alloc_ports "$preferred_base" || return 1
+  dev_patch_conf || return 1
+  session=$(dev_session_name) || return 1
+  DEV_SESSION=$session
+  summary="api=$DEV_API_PORT"
+  for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+    summary+=" ${DEV_APP_NAMES[$i]}=${DEV_APP_PORTS[$i]}"
+  done
+  info "Allocated dev ports: $summary"
+  # Close the lock fds in the child: when no tmux server is running yet, the
+  # client forks one, and an inherited lock fd would hold the locks forever.
+  if ! tmux new-session -d -s "$session" -n "go" -c "$PWD" 8>&- 9>&-; then
+    error "failed to create tmux session '$session'"
+    return 1
+  fi
+  dev_created_session="$session"
+  if ! tmux send-keys -t "=$session:0" 'gowatch -o bin/backend' C-m; then
+    error "failed to start backend in tmux session '$session'"
+    dev_print_pane_logs "$session"
+    dev_kill_created_session
+    return 1
+  fi
+  i=0
+  for entry in "${apps[@]}"; do
+    IFS='|' read -r name path _ _ <<<"$entry"
+    if ! tmux new-window -t "=$session:$w" -n "$name" -c "$PWD/$path"; then
+      error "failed to create tmux window '$name' in session '$session'"
+      dev_print_pane_logs "$session"
+      dev_kill_created_session
+      return 1
+    fi
+    cmd="env DEV_PORT=${DEV_APP_PORTS[$i]} NUXT_PUBLIC_API_BASE=http://localhost:$DEV_API_PORT pnpm dev"
+    if ! tmux send-keys -t "=$session:$w" "$cmd" C-m; then
+      error "failed to start app '$name' in session '$session'"
+      dev_print_pane_logs "$session"
+      dev_kill_created_session
+      return 1
+    fi
+    i=$((i + 1))
+    w=$((w + 1))
+  done
+  info "Waiting for dev services (backend + ${#apps[@]} apps) to become ready..."
+  if ! dev_wait_ready; then
+    error "dev environment did not become ready within ${dev_ready_timeout}s"
+    dev_status_report || true
+    dev_print_pane_logs "$session"
+    dev_kill_created_session
+    return 1
+  fi
+  if ! dev_state_save; then
+    error "failed to write $dev_state_file"
+    dev_kill_created_session
+    return 1
+  fi
+  dev_created_session=""
+  success "Dev environment ready in tmux session: $session"
+  dev_print_urls
+  return 0
+}
+
+dev_ensure_locked() {
+  local preferred_base="${1:-}" own_session
+  if [ -f "$dev_state_file" ]; then
+    if dev_state_load; then
+      if dev_instance_healthy; then
+        info "Dev instance already running in tmux session: $DEV_SESSION"
+        dev_print_urls
+        return 0
+      fi
+      if tmux has-session -t "=$DEV_SESSION" 2>/dev/null; then
+        warn "Dev session $DEV_SESSION exists but is not healthy:"
+        dev_status_report || true
+        error "Refusing to start a duplicate; run ./main.sh dev restart to recreate it."
+        return 1
+      fi
+      warn "Removing stale dev state (session $DEV_SESSION is gone)."
+      dev_state_clear
+    else
+      own_session=$(dev_session_name) || own_session=""
+      if [ -n "$own_session" ] && tmux has-session -t "=$own_session" 2>/dev/null &&
+        dev_session_owned_by_root "$own_session"; then
+        error "Found unmanaged dev session '$own_session' for this repo with invalid state; run ./main.sh dev stop first."
+        return 1
+      fi
+      warn "Ignoring invalid dev state file: $dev_state_file"
+      dev_state_clear
+    fi
+  fi
+  if tmux has-session -t "=$pname" 2>/dev/null; then
+    if dev_session_owned_by_root "$pname"; then
+      error "Legacy dev session '$pname' belongs to this repo; run ./main.sh dev restart to migrate or ./main.sh dev stop first."
+      return 1
+    fi
+    info "Ignoring tmux session '$pname' owned by another repo."
+  fi
+  dev_require_start_tools || return 1
+  [ -f conf.toml ] || {
+    error "conf.toml missing - run ./main.sh copyfile first"
+    return 1
+  }
+  dev_lock_global || return 1
+  local rc=0
+  dev_start_locked "$preferred_base" || rc=$?
+  dev_unlock_global
+  return "$rc"
+}
+
+dev_ensure() {
+  dev_lock_repo || return 1
+  local rc=0
+  dev_ensure_locked || rc=$?
+  dev_unlock_repo
+  return "$rc"
+}
+
+dev_cmd_status() {
+  if dev_state_load; then
+    if ! tmux has-session -t "=$DEV_SESSION" 2>/dev/null; then
+      warn "dev state exists but tmux session '$DEV_SESSION' is not running (stale)."
+      printf '  Run ./main.sh dev to start a new instance, or ./main.sh dev stop to clear the state.\n'
+      return 2
+    fi
+    printf 'Dev state: %s\n' "$dev_state_file"
+    if [ -n "${DEV_STARTED_AT:-}" ]; then printf '  started %s\n' "$DEV_STARTED_AT"; fi
+    if dev_status_report; then
+      return 0
+    fi
+    printf '  Run ./main.sh dev restart to recreate the instance.\n'
+    return 1
+  fi
+  if [ -f "$dev_state_file" ]; then
+    warn "Ignoring invalid dev state file: $dev_state_file"
+  fi
+  if tmux has-session -t "=$pname" 2>/dev/null; then
+    if dev_session_owned_by_root "$pname"; then
+      warn "Legacy dev tmux session '$pname' belongs to this repo (unmanaged)."
+      printf '  Run ./main.sh dev restart to migrate, or ./main.sh dev stop to stop it.\n'
+      return 1
+    fi
+    info "tmux session '$pname' belongs to another repo; ignored."
+  fi
+  info "No dev instance for this repo."
+  return 2
+}
+
+dev_cmd_stop() {
+  dev_require_flock || return 1
+  dev_lock_repo || return 1
+  local rc=0 own_session ports=()
+  if dev_state_load; then
+    ports=("$DEV_API_PORT" "${DEV_APP_PORTS[@]}")
+    dev_terminate_session "$DEV_SESSION" "${ports[@]}" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      dev_state_clear
+      info "Dev state cleared."
+    fi
+  elif [ -f "$dev_state_file" ]; then
+    warn "Ignoring invalid dev state file: $dev_state_file"
+    own_session=$(dev_session_name) || own_session=""
+    if [ -n "$own_session" ] && tmux has-session -t "=$own_session" 2>/dev/null; then
+      if dev_session_owned_by_root "$own_session"; then
+        dev_terminate_session "$own_session" || rc=$?
+      else
+        warn "tmux session '$own_session' belongs to another repo; not touching it."
+      fi
+    fi
+    if [ "$rc" -eq 0 ]; then dev_state_clear; fi
+  fi
+  if tmux has-session -t "=$pname" 2>/dev/null; then
+    if dev_session_owned_by_root "$pname"; then
+      warn "Stopping legacy tmux session: $pname"
+      tmux kill-session -t "=$pname" || rc=$?
+    else
+      warn "tmux session '$pname' belongs to another repo; not touching it."
+    fi
+  fi
+  dev_unlock_repo
+  if [ "$rc" -eq 0 ]; then
+    info "Dev stopped for this repo."
+  fi
+  return "$rc"
+}
+
+dev_cmd_restart() {
+  dev_require_flock || return 1
+  dev_require_start_tools || return 1
+  [ -f conf.toml ] || {
+    error "conf.toml missing - run ./main.sh copyfile first"
+    return 1
+  }
+  dev_lock_repo || return 1
+  local rc=0 preferred_base="" own_session ports=()
+  if dev_state_load; then
+    preferred_base="$DEV_API_PORT"
+    ports=("$DEV_API_PORT" "${DEV_APP_PORTS[@]}")
+    dev_terminate_session "$DEV_SESSION" "${ports[@]}" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      dev_state_clear
+    fi
+  elif [ -f "$dev_state_file" ]; then
+    warn "Ignoring invalid dev state file: $dev_state_file"
+    own_session=$(dev_session_name) || own_session=""
+    if [ -n "$own_session" ] && tmux has-session -t "=$own_session" 2>/dev/null; then
+      if dev_session_owned_by_root "$own_session"; then
+        dev_terminate_session "$own_session" || rc=$?
+      else
+        warn "tmux session '$own_session' belongs to another repo; not touching it."
+      fi
+    fi
+    if [ "$rc" -eq 0 ]; then dev_state_clear; fi
+  fi
+  if [ "$rc" -eq 0 ] && tmux has-session -t "=$pname" 2>/dev/null; then
+    if dev_session_owned_by_root "$pname"; then
+      info "Stopping legacy tmux session: $pname"
+      tmux kill-session -t "=$pname" || rc=$?
+    else
+      warn "tmux session '$pname' belongs to another repo; not touching it."
+    fi
+  fi
+  if [ "$rc" -eq 0 ]; then
+    dev_ensure_locked "$preferred_base" || rc=$?
+  fi
+  dev_unlock_repo
+  return "$rc"
+}
+
+dev_resolve_url() {
+  local target="$1" allow_api="${2:-false}" i chosen="" names
+  if [ "$allow_api" = true ] && [ "$target" = api ]; then
+    printf '%s/doc/api/v1' "$DEV_API_URL"
+    return 0
+  fi
+  if [ -z "$target" ]; then
+    target=usr
+    for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+      if [ "${DEV_APP_NAMES[$i]}" = usr ]; then
+        chosen=$i
+        break
+      fi
+    done
+    if [ -z "$chosen" ]; then
+      chosen=0
+    fi
+  else
+    for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+      if [ "${DEV_APP_NAMES[$i]}" = "$target" ]; then
+        chosen=$i
+        break
+      fi
+    done
+  fi
+  if [ -z "$chosen" ]; then
+    names="${DEV_APP_NAMES[*]}"
+    if [ "$allow_api" = true ]; then
+      error "Unknown dev target '$target' (expected api or one of: $names)"
+    else
+      error "Unknown app '$target' (expected one of: $names)"
+    fi
+    return 1
+  fi
+  printf '%s' "${DEV_APP_URLS[$chosen]}"
+  return 0
+}
+
+dev_open_url() {
+  local url="$1"
+  if [ -n "${BROWSER:-}" ] && command -v "${BROWSER%% *}" >/dev/null 2>&1; then
+    "$BROWSER" "$url" >/dev/null 2>&1 &
+    return 0
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$url" >/dev/null 2>&1 &
+    return 0
+  fi
+  if [ "$(uname -s)" = Darwin ] && command -v open >/dev/null 2>&1; then
+    open "$url" >/dev/null 2>&1 &
+    return 0
+  fi
+  info "No browser opener found; open this URL manually: $url"
+  return 0
+}
+
+dev_cmd_open() {
+  local target="${1:-}" url i
+  if ! dev_state_load || ! dev_instance_healthy; then
+    dev_ensure || return 1
+    dev_state_load || {
+      error "dev state missing after start"
+      return 1
+    }
+  fi
+  if [ -z "$target" ]; then
+    for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+      info "Opening ${DEV_APP_NAMES[$i]}: ${DEV_APP_URLS[$i]}"
+      dev_open_url "${DEV_APP_URLS[$i]}"
+    done
+    return 0
+  fi
+  url=$(dev_resolve_url "$target" true) || return 1
+  info "Opening: $url"
+  dev_open_url "$url"
+  return 0
+}
+
+dev_cmd_tauri() {
+  local target="${1:-usr}" url cfg name app_path idx="" i
+  if ! dev_state_load || ! dev_instance_healthy; then
+    dev_ensure || return 1
+    dev_state_load || {
+      error "dev state missing after start"
+      return 1
+    }
+  fi
+  url=$(dev_resolve_url "$target" false) || return 1
+  for ((i = 0; i < ${#DEV_APP_NAMES[@]}; i++)); do
+    if [ "${DEV_APP_NAMES[$i]}" = "$target" ]; then
+      idx=$i
+      break
+    fi
+  done
+  [ -n "$idx" ] || {
+    error "Unknown app '$target' (expected one of: ${DEV_APP_NAMES[*]})"
+    return 1
+  }
+  IFS='|' read -r name app_path _ _ <<<"${apps[$idx]}"
+  [ -d "$app_path/src-tauri" ] || {
+    error "app '$target' has no src-tauri directory ($app_path/src-tauri)"
+    return 1
+  }
+  command -v pnpm >/dev/null 2>&1 || {
+    error "pnpm is required for ./main.sh dev tauri"
+    return 1
+  }
+  cfg=$(printf '{"build":{"devUrl":"%s","beforeDevCommand":null}}' "$url")
+  info "Attaching Tauri ($name) to the running dev server: $url"
+  (cd "$app_path" && pnpm exec tauri dev --config "$cfg") || return 1
+  return 0
+}
+
+dev() {
+  current_cmd=dev
+  dev_created_session=""
+  local sub="${2:-}"
+  case "$sub" in
+  "" | status | stop | restart | open | tauri) ;;
+  *)
+    error "Unknown dev command '$sub' (expected: status|stop|restart|open|tauri)"
+    return 1
+    ;;
+  esac
+  dev_require_common_tools || return 1
+  case "$sub" in
+  "") dev_ensure ;;
+  status) dev_cmd_status ;;
+  stop) dev_cmd_stop ;;
+  restart) dev_cmd_restart ;;
+  open) dev_cmd_open "${3:-}" ;;
+  tauri) dev_cmd_tauri "${3:-usr}" ;;
+  esac
 }
 
 # Generate docs/swagger.json (+ docs/docs.go) from the swag annotations.
@@ -328,7 +1195,7 @@ app_envs() {
 # When domain_api / domain_usr / domain_adm are empty and no app_env override
 # exists, the build falls back to .env.production, which ships localhost /
 # example.com. `deploy` refuses such a bundle unless the operator opts out with
-# --allow-placeholder-env; `build` only warns.
+# allow-placeholder-env; `build` only warns.
 # usage: check_public_env <app> <build|deploy> <api_base> <site_url>
 check_public_env() {
   local app="$1" mode="$2" base="$3" site="$4" bad=0
@@ -351,7 +1218,7 @@ check_public_env() {
     printf '    1. set domain_api / domain_usr / domain_adm in deploy.conf\n' >&2
     printf '    2. add app_env["%s:%s:VARNAME"]=https://your-domain in deploy.conf\n' "$srv_name" "$app" >&2
     printf '    3. use NUXT_PUBLIC_API_BASE=same-origin when frontend and API share a host\n' >&2
-    printf '  Or re-run with --allow-placeholder-env to deploy anyway.\n' >&2
+    printf '  Or re-run with allow-placeholder-env to deploy anyway.\n' >&2
     return 1
   fi
   warn "$msg — fine for local dev, not for production."
@@ -360,7 +1227,7 @@ check_public_env() {
 
 # Build every app in parallel, exporting the selected server's env overrides.
 # The marker written next to each build records what the bundle was built for,
-# so --skip-build can refuse an artifact that no longer matches the target.
+# so skip-build can refuse an artifact that no longer matches the target.
 build_front() {
   info "Building frontends for $srv_name ..."
   local entry name path cmd out_dir
@@ -434,17 +1301,17 @@ deploy() {
   build_mode="deploy"
   for arg in "$@"; do
     case "$arg" in
-    --skip-build) skip_build=true ;;
-    --allow-placeholder-env) allow_placeholder_env=true ;;
-    --force-service)
+    skip-build) skip_build=true ;;
+    allow-placeholder-env) allow_placeholder_env=true ;;
+    force-service)
       if [ "$deploy_mode" != "systemctl" ]; then
-        warn "--force-service only applies in deploy_mode=systemctl, ignored"
+        warn "force-service only applies in deploy_mode=systemctl, ignored"
       else
         force_service=true
       fi
       ;;
     -*)
-      error "Unknown deploy option: $arg"
+      error "Unknown deploy option: $arg (use skip-build, force-service, allow-placeholder-env)"
       usage >&2
       return 1
       ;;
@@ -487,7 +1354,7 @@ deploy() {
 }
 
 # Refuse to reuse artifacts that were built for a different server or a
-# different API/site origin. Runs only with --skip-build, where nothing else
+# different API/site origin. Runs only with skip-build, where nothing else
 # re-checks the placeholder guard.
 check_build_marker() {
   local entry name path cmd out_dir api site built_server="" built_api="" built_site="" k v rc=0
@@ -495,7 +1362,7 @@ check_build_marker() {
     IFS='|' read -r name path cmd out_dir <<<"$entry"
     local marker="$path/$out_dir/.built-for"
     if [ ! -f "$marker" ]; then
-      error "$name artifacts have no build marker (never built via main.sh); rebuild without --skip-build"
+      error "$name artifacts have no build marker (never built via main.sh); rebuild without skip-build"
       rc=1
       continue
     fi
@@ -893,12 +1760,12 @@ synconf() {
 }
 
 # Copy an env template, keeping an existing file (it may hold local overrides)
-# unless --force was passed.
+# unless force was passed.
 # usage: copy_env <src> <dest> <true|false>
 copy_env() {
   local src="$1" dest="$2" force="$3"
   if [ -f "$dest" ] && [ "$force" != true ]; then
-    info "$dest exists, keeping it (use 'copyfile --force' to overwrite)."
+    info "$dest exists, keeping it (use 'copyfile force' to overwrite)."
     return 0
   fi
   cp "$src" "$dest" || return 1
@@ -908,7 +1775,7 @@ copyfile() {
   local force=false arg
   for arg in "$@"; do
     case "$arg" in
-    --force) force=true ;;
+    force) force=true ;;
     esac
   done
 
@@ -916,7 +1783,7 @@ copyfile() {
   # lives in assets/. bootstrap commands run on the template until this writes it.
   if [ -f ./assets/deploy.conf ]; then
     if [ -f ./deploy.conf ] && [ "$force" = false ]; then
-      info "deploy.conf already exists, keeping it (use 'copyfile --force' to overwrite)."
+      info "deploy.conf already exists, keeping it (use 'copyfile force' to overwrite)."
     else
       cp ./assets/deploy.conf ./deploy.conf
       info "Wrote deploy.conf from template — set servers[], domains and apps[]."
@@ -928,9 +1795,9 @@ copyfile() {
   if [ -f ./assets/conf.toml ]; then
     # conf.toml holds the jwt secrets and every credential. Overwriting it with
     # the template wipes them and the app refuses to start, so only write when
-    # the file is absent (or --force was passed).
+    # the file is absent (or force was passed).
     if [ -f ./conf.toml ] && [ "$force" = false ]; then
-      warn "conf.toml already exists, keeping it (use 'copyfile --force' to overwrite)."
+      warn "conf.toml already exists, keeping it (use 'copyfile force' to overwrite)."
     else
       cp ./assets/conf.toml ./conf.toml
       info "Wrote conf.toml from template — fill in jwt.secret.adm / jwt.secret.usr."
@@ -938,7 +1805,7 @@ copyfile() {
     # conf.server.toml is the deployment copy: server DB/domains/secrets, kept
     # apart so a deploy never uses (or overwrites) the local dev config.
     if [ -f ./conf.server.toml ] && [ "$force" = false ]; then
-      warn "conf.server.toml already exists, keeping it (use 'copyfile --force' to overwrite)."
+      warn "conf.server.toml already exists, keeping it (use 'copyfile force' to overwrite)."
     else
       cp ./assets/conf.toml ./conf.server.toml
       info "Wrote conf.server.toml from template — fill in the server DB/domains/secrets."
@@ -1009,13 +1876,13 @@ docs() {
 # .golangci.yml). Every tool is required: a missing formatter used to print an
 # empty diff and report success, which is worse than failing loudly.
 #
-# Usage: main.sh lint          (check)
-#        main.sh lint --fix    (apply formatting fixes first)
+# Usage: main.sh lint        (check)
+#        main.sh lint fix    (apply formatting fixes first)
 lint() {
   local fix=false arg
   for arg in "$@"; do
     case "$arg" in
-    --fix) fix=true ;;
+    fix) fix=true ;;
     -*)
       error "Unknown lint option: $arg"
       usage >&2
@@ -1061,14 +1928,14 @@ lint() {
   if [ -n "$unformatted" ]; then
     error "gofumpt wants to rewrite:"
     echo "$unformatted"
-    error "run: ./main.sh lint --fix"
+    error "run: ./main.sh lint fix"
     failed=1
   else
     success "gofumpt: clean"
   fi
 
   if [ -n "$("$gobin/gci" diff -s standard -s default -s 'Prefix(webgx)' . 2>/dev/null || true)" ]; then
-    error "gci wants to reorder imports (run ./main.sh lint --fix)"
+    error "gci wants to reorder imports (run ./main.sh lint fix)"
     failed=1
   else
     success "gci: clean"
@@ -1260,7 +2127,7 @@ renewal() {
   local new_name="" skip_backup=false arg
   for arg in "$@"; do
     case "$arg" in
-    --no-backup) skip_backup=true ;;
+    no-backup) skip_backup=true ;;
     -*)
       error "Unknown renewal option: $arg"
       usage >&2
@@ -1300,7 +2167,7 @@ renewal() {
   echo -e "1. GLOBAL REPLACE: All occurrences of '$pname' (including main.sh) will be changed to '$new_name'."
   echo -e "2. GIT RESET: The existing .git directory will be DELETED."
   if [ "$skip_backup" = true ]; then
-    echo -e "   (--no-backup: no git bundle, no conf.toml/conf.server.toml copy — history and secrets are LOST)"
+    echo -e "   (no-backup: no git bundle, no conf.toml/conf.server.toml copy — history and secrets are LOST)"
   else
     echo -e "   (history is bundled next to the repo first)"
   fi
@@ -1315,7 +2182,7 @@ renewal() {
     local backup_prefix db_name=""
     backup_prefix="$(dirname "$PWD")/${pname}-pre-renewal-$(date +%Y%m%d-%H%M%S)"
     if [ "$skip_backup" = true ]; then
-      warn "Skipping backups (--no-backup): git history and conf.toml/conf.server.toml are unrecoverable, and [db] name follows the rename."
+      warn "Skipping backups (no-backup): git history and conf.toml/conf.server.toml are unrecoverable, and [db] name follows the rename."
     else
       if git rev-parse --verify HEAD >/dev/null 2>&1; then
         if ! git bundle create "${backup_prefix}.bundle" --all >/dev/null; then
@@ -1458,9 +2325,10 @@ cleanup() {
 }
 
 on_interrupt() {
-  if [ "${current_cmd:-}" = dev ] && tmux has-session -t "$pname" 2>/dev/null; then
-    warn "Stopping tmux session: $pname"
-    tmux kill-session -t "$pname" 2>/dev/null
+  if [ "${current_cmd:-}" = dev ] && [ -n "${dev_created_session:-}" ] &&
+    tmux has-session -t "=$dev_created_session" 2>/dev/null; then
+    warn "Stopping tmux session: $dev_created_session"
+    tmux kill-session -t "=$dev_created_session" 2>/dev/null
   fi
   exit 1
 }
@@ -1504,7 +2372,8 @@ push() {
   local commit_info sub_module=false arg
   for arg in "${@:2}"; do
     case "$arg" in
-    --sub-module) sub_module=true ;;
+    sub-module) sub_module=true ;;
+    -*) error "Unknown push option: $arg"; usage >&2; return 1 ;;
     *) commit_info="$arg" ;;
     esac
   done
@@ -1513,7 +2382,7 @@ push() {
     commit_info=upd
   fi
 
-  # git scope: the main repo, or the natholdallas submodule with --sub-module
+  # git scope: the main repo, or the natholdallas submodule with sub-module
   local -a g=(git)
   if [ "$sub_module" = true ]; then
     if [ ! -e "web/packages/natholdallas/.git" ]; then
@@ -1596,11 +2465,10 @@ pull() {
 
 # Create a GitHub repo, bind origin, set upstream (never pushes). Usage: README.
 initremote() {
-  local visibility=private name="$pname"
+  local visibility=private name="$pname" answer="" arg
   for arg in "$@"; do
     case "$arg" in
-    --public) visibility=public ;;
-    --private) visibility=private ;;
+    -*) error "Unknown initremote option: $arg"; usage >&2; return 1 ;;
     *) name="$arg" ;;
     esac
   done
@@ -1622,8 +2490,11 @@ initremote() {
     warn "Remote origin already exists: $(git remote get-url origin)"
   fi
 
+  read -rp "Create Public repo? (y/N): " answer || answer=""
+  case "$answer" in y | Y | yes | YES) visibility=public ;; esac
+
   # step 1: create the repo on GitHub (no push, no README)
-  info "Creating GitHub repo '$name' (--$visibility)..."
+  info "Creating GitHub repo '$name' ($visibility)..."
   gh repo create "$name" --"$visibility" || return 1
 
   # step 2: bind the new repo as origin
@@ -2444,47 +3315,49 @@ usage() {
   C_ARG="\033[33m"
   C_DIM="\033[2m"
   echo "Usage:"
-  echo -e "  ${C_CMD}main.sh${C_RST} ${C_ARG}<command>${C_RST} [args]"
+  echo -e "  ${C_CMD}main.sh${C_RST} ${C_ARG}<command>${C_RST} <args>"
   echo ""
   echo "Commands:"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "dev" "Start local dev env (tmux)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "restart" "Restart the tmux session"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "stop" "Stop the tmux session"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "dev" "Start/reuse local dev env (tmux, per-repo ports)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "status" "Show this repo's instance, ports, URLs (exit 0/1/2)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "stop" "Stop this repo's tmux session"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "restart" "Recreate this repo's tmux session (reuses its port slot)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "open [app|api]" "Open all apps (default), one app, or api swagger in the browser"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "tauri <usr|adm>" "Attach Tauri dev to the running dev frontend"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "docs" "Initialize/Update Swagger docs"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "lint" "Lint + format gate (Go + scripts)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--fix" "Apply gofumpt/gci formatting first"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "build" "Build backend + SDK + frontends [server]"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "fix" "Apply gofumpt/gci formatting first"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "build" "Build backend + SDK + frontends <server>"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "deploy" "Build once, deploy to every server in servers[]"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--skip-build" "Deploy without rebuilding (checks .built-for marker)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force-service" "Overwrite existing service file (systemctl mode)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--allow-placeholder-env" "Deploy even if the API base is still localhost/example.com"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "synconf" "Sync conf.server.toml to server [server]"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "webconf" "Install/reload nginx or caddy site config [server]"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "server" "Target server (default: ${servers[0]%%|*})"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "skip-build" "Deploy without rebuilding (checks .built-for marker)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "force-service" "Overwrite existing service file (systemctl mode)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "allow-placeholder-env" "Deploy even if the API base is still localhost/example.com"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "synconf" "Sync conf.server.toml to server <server>"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "webconf" "Install/reload nginx or caddy site config <server>"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "<server>" "Target server (default: ${servers[0]%%|*})"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "copyfile" "Copy config to local (keeps existing deploy.conf/conf.toml/conf.server.toml)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--force" "Overwrite deploy.conf/conf.toml/conf.server.toml (wipes jwt secrets)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "force" "Overwrite deploy.conf/conf.toml/conf.server.toml (wipes jwt secrets)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "servers" "List available servers/apps (see deploy.conf)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "init" "Init project & install dependencies"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "rename" "Change the project name (keeps .git history)"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "renewal" "Renew project (irreversible)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--no-backup" "Skip the git bundle + conf.toml backup (fully irreversible)"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "renewal <name>" "Renew project (irreversible)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "no-backup" "Skip the git bundle + conf.toml backup (fully irreversible)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "clean" "Clean project cache"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "serverlog" "Tail remote service log (journalctl -f) [server]"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "serverlog" "Tail remote service log (journalctl -f) <server>"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "once" "Print once then exit"
   printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "<lines>" "Number of lines to show (default 100)"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "push" "Commit (only if needed) & push to remote"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--sub-module" "Push web/packages/natholdallas instead"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "sub-module" "Push web/packages/natholdallas instead"
   printf "  ${C_CMD}%-18s${C_RST}     %s\n" "pull" "git pull --ff-only in every submodule"
-  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "initremote" "Create GitHub repo (default: private), bind origin, set upstream (no push)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "[name]" "Repo name (default: $pname)"
-  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "--public" "Create a public repo (default: private)"
+  printf "  ${C_CMD}%-18s${C_RST}     %s\n" "initremote" "Create GitHub repo (asks public, default private), bind origin, set upstream (no push)"
+  printf "  ${C_DIM}  %-16s${C_RST}         %s\n" "<name>" "Repo name (default: $pname)"
   unset C_RST C_CMD C_ARG C_DIM
 }
 
 main() {
   local m="${1:-}"
   case "$m" in
-  "" | help | -h | --help)
+  "" | help | -h)
     usage
     return 0
     ;;

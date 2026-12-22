@@ -3,9 +3,9 @@
 ## Workflow and gates
 
 - `./main.sh` is the only entrypoint; `./main.sh --help` is the authoritative command list. Do not replace its build/deploy/lint workflows with raw `go`/`make`; frontend scripts (`pnpm lint`, `pnpm generate`) are expected.
-- `./main.sh dev [restart|stop]` starts tmux: window 0 is `gowatch -o bin/backend`, then one window per app (`pnpm dev`).
+- `./main.sh dev [status|stop|restart|open [app|api]|tauri [app]]` manages the local dev stack; see "Local dev / browser checks" below.
 - `./main.sh build [server]` = `swag`, then `go build` and `gen:api` in parallel, then the frontends. Never run `gen:api` concurrently with `pnpm generate`: the generated SDK is an input to the frontend build.
-- **Backend Go change:** run `./main.sh lint --fix`, then `./main.sh lint`; it must be clean. The gate is standalone `gofumpt`/`gci` (authoritative; golangci-lint's gofumpt formatter is deliberately disabled), `go build ./...`, `go vet ./...`, `staticcheck ./...`, `golangci-lint run ./...`, and `shellcheck -x main.sh`. Also run `gopls check <edited .go files>` manually; it matches the editor buffer.
+- **Backend Go change:** run `./main.sh lint fix`, then `./main.sh lint`; it must be clean. The gate is standalone `gofumpt`/`gci` (authoritative; golangci-lint's gofumpt formatter is deliberately disabled), `go build ./...`, `go vet ./...`, `staticcheck ./...`, `golangci-lint run ./...`, and `shellcheck -x main.sh`. Also run `gopls check <edited .go files>` manually; it matches the editor buffer.
 - **API/swagger change:** run `./main.sh docs` (swag + SDK generation).
 - **Frontend change:** run `pnpm lint` from `web/` (or `pnpm lint:fix`); fix every warning and error.
 - **Never hand-edit generated files:** `docs/`, `web/packages/sdk/src/{usr,adm}/`, `.nuxt/`, `dist/`, `bin/backend`. The generated SDK directories and `docs/` are gitignored.
@@ -16,6 +16,40 @@
 - Order of operations: `init → copyfile → (edit deploy.conf / conf.toml / conf.server.toml) → dev`; then `build → deploy`. `conf.toml` is the local/dev config; `conf.server.toml` is the deployment config: `copyfile` creates both from `assets/conf.toml` (both gitignored), `deploy` uploads `conf.server.toml` as the remote `conf.toml` only when the remote file is missing and then patches it in place, and `synconf` force-syncs it. `dev`/the binary never read `conf.server.toml`.
 
 - **This is a template repository.** Exported helpers and whole packages that no in-repo code currently calls are intentional downstream extension points and must not be deleted as "dead code". This includes `internal/mail`, the unused WeChat login helpers in `internal/client/wechat.go`, `db.SysConf`, `oauth.GoogleAuthURL`, `internal.DebugMiddleware`, `db.FindRateByBaseCodeAndCode`, and the unused code constants in `internal/srv/internal/txtcode.go`. Add new features beside them; remove code only when the user explicitly asks for that removal.
+
+## Local dev / browser checks
+
+- Each repo owns one dev instance recorded in the gitignored `.dev.local`
+  (`DEV_SESSION`, `DEV_API_PORT`, `DEV_API_URL`, `DEV_APP_*`, and
+  `DEV_<APP>_{PORT,URL}` aliases such as `DEV_USR_URL`). `./main.sh dev` is
+  idempotent: a healthy instance is reused; stale state is cleaned; ports come
+  from a free slot in 20000–29999 (api + one port per `apps[]` entry) and are
+  wired into local `conf.toml` (`[app] port`, `[cors] dev`) and the frontend
+  launch (`DEV_PORT`, `NUXT_PUBLIC_API_BASE`). The tmux session is
+  `${pname}-<repo-path-hash>` so clones do not collide.
+- Before any test or browser check, run `./main.sh dev status`:
+  - exit 0: this repo's instance is healthy — reuse it and take URLs from
+    `.dev.local` / the status output.
+  - exit 2: not running — run `./main.sh dev`; it starts tmux, patches the
+    local config, waits for readiness, and writes `.dev.local`.
+  - exit 1: this repo's instance is unhealthy (or a legacy `$pname` session
+    belongs to this repo) — do not start a duplicate and do not kill
+    processes; report the status output or use `./main.sh dev restart`.
+- Open pages with `./main.sh dev open [app|api]`: no argument opens every app
+  in `apps[]`; an app name opens just that app; `api` opens `/doc/api/v1`.
+  Tests must take URLs from `.dev.local` / `dev status`; never hardcode
+  3000/3001/8080.
+- Never start servers directly for testing: no `pnpm dev`, `nuxt dev`,
+  `gowatch`, `./bin/backend`, `tmux new-session`, or `pnpm dev:tauri`.
+  Never reuse or kill a tmux session or port owner from another repo;
+  `dev stop|restart` only touches the session recorded in this repo's
+  `.dev.local` (or a verified legacy `$pname` session of this repo).
+- Web tests are the gate for UI/business logic. For Tauri spot checks use
+  `./main.sh dev tauri [usr|adm]` (attaches to the running dev frontend via a
+  `--config` override); Tauri-only contracts (opener, dialogs, CSP, tauri
+  origins) are not covered by web tests. `pnpm dev:tauri` delegates to it.
+- Leave a healthy instance running for reuse; run `./main.sh dev stop` only
+  when the user asks.
 
 ## Project map
 
@@ -33,8 +67,8 @@ Go backend (Fiber v3, module webgx → bin/backend)
 └── internal/mail               SMTP + templates
 main.go                        process lifecycle / wiring
 
-web/apps/usr    port 3000 — shadcn-vue + Tailwind + Tauri v2
-web/apps/adm    port 3001 — Vuetify 4 + Tailwind utilities + Tauri v2
+web/apps/usr    default port 3000 (./main.sh dev assigns a per-repo slot) — shadcn-vue + Tailwind + Tauri v2
+web/apps/adm    default port 3001 (./main.sh dev assigns a per-repo slot) — Vuetify 4 + Tailwind utilities + Tauri v2
 web/packages/apiclient  swagger → SDK generator (not a Nuxt module)
 web/packages/sdk        @sdk/client: hand-written runtime + generated SDK
 web/packages/natholdallas  git submodule: optional shared Nuxt modules
@@ -52,12 +86,12 @@ web/packages/natholdallas  git submodule: optional shared Nuxt modules
 - With `resources.xdg = true` (the default) the backend derives `log`/`cache`/`media` from the XDG bases as `<base>/<app.name>`, so `deploy`/`webconf` require `[app] name == pname` and refuse a mismatch (`require_xdg_app_name`); with it off, `resources.log`/`media` default to the relative `logs`/`media` under the deploy dir (cwd) and `resources.cache` is required. `main.sh` derives `@MEDIA_DIR@` from the same conf via `resolve_media_dir`, so the site config and the backend cannot disagree.
 - `use_rsync`: `true`=rsync, `false`=scp; the tool must exist locally.
 - Derived, never configured: API upstream from `conf.toml` `[app] port`; nginx body limit from `[app] body-limit` (MB). Override with `WEB_API_ADDR`/`CLIENT_MAX_BODY`.
-- `--skip-build` refuses artifacts whose `dist/.built-for` marker does not match the target server/API base/site URL; `--allow-placeholder-env` bypasses the guard that rejects `localhost`/`example.com`.
-- `./main.sh renewal <name>` renames the whole project, rewrites text files/directories, re-inits git, and is irreversible; it refuses on a dirty worktree and backs up by default (`--no-backup` skips).
+- `skip-build` refuses artifacts whose `dist/.built-for` marker does not match the target server/API base/site URL; `allow-placeholder-env` bypasses the guard that rejects `localhost`/`example.com`.
+- `./main.sh renewal <name>` renames the whole project, rewrites text files/directories, re-inits git, and is irreversible; it refuses on a dirty worktree and backs up by default (`no-backup` skips).
 
 ## Go specifics
 
-- Module `webgx`; build output `bin/backend`; config `conf.toml` (gitignored, template `assets/conf.toml`); deployment config `conf.server.toml` (gitignored, same template). HTTP port comes from `[app] port` (template: 8080).
+- Module `webgx`; build output `bin/backend`; config `conf.toml` (gitignored, template `assets/conf.toml`); deployment config `conf.server.toml` (gitignored, same template). HTTP port comes from `[app] port` (template: 8080; `./main.sh dev` rewrites the local dev copy to its port slot).
 - `secret.adm` / `secret.usr` are required 32-char strings. `./bin/backend --gensec` prints them; paste into `conf.toml` and `conf.server.toml`.
 - Hot reload: `gowatch -o bin/backend`. Go uses 4-space tab indent.
 - CLI flags: `--adm`, `--usr`, `--db-reset`, `--db-create`, `--db-migrate`, `--db-sync`, `--db-reset-table`, `--sync` (run the cron task once), `--mock`, `--gensec`. Defined in `internal/conf/flag.go`, dispatched in `internal/flag/flag.go`; `PreRun()` before `db.Connect()`, `Run()` after. Scripts in `internal/flag/runner.go` return `error`; no `os.Exit`/`fail()`.
@@ -164,7 +198,7 @@ func ListUser(c fiber.Ctx) error {
 - Prod build: `pnpm generate` (SSG, `--dotenv .env.production`), not `nuxt build`. Root `pnpm gen` runs both apps in parallel; `pnpm gen:api` regenerates the SDK. Both apps set `ssr: false`.
 - Prettier: no semis, single quotes, 120 print width, 2 spaces. Run `pnpm format` from `web/`. `.prettierignore` must keep excluding `packages/natholdallas` (submodule) and `**/src-tauri/target`/`gen` (build output).
 - ESLint is generated by Nuxt (`.nuxt/eslint.config.mjs`) and imported per app. `pnpm lint` = `pnpm check:locale && pnpm format:check && pnpm -r --no-bail run lint`; fix every warning/error. `pnpm lint:fix` autofixes.
-- Env: `NUXT_PUBLIC_API_BASE`, `NUXT_PUBLIC_SITE_URL`, `ENABLE_PWA`, `ENABLE_SEO`. `.env`/`.env.production` come from `assets/nuxt.env*` via `copyfile` (only when absent; `--force` overwrites). Deploy rejects `localhost`/`example.com` API bases unless `--allow-placeholder-env`; use `NUXT_PUBLIC_API_BASE=same-origin` for a single-host reverse-proxied deployment.
+- Env: `NUXT_PUBLIC_API_BASE`, `NUXT_PUBLIC_SITE_URL`, `ENABLE_PWA`, `ENABLE_SEO`. `.env`/`.env.production` come from `assets/nuxt.env*` via `copyfile` (only when absent; `force` overwrites). Deploy rejects `localhost`/`example.com` API bases unless `allow-placeholder-env`; use `NUXT_PUBLIC_API_BASE=same-origin` for a single-host reverse-proxied deployment.
 - Auth store: `{ id, accessToken }` in memory only; refresh token is the HttpOnly cookie. `$restore()` trades the cookie once per page load (never during `nuxt generate`), `$refresh()` is single-flight, `$clear()` drops state, `$signOut(skipServer?)` clears then revokes. `app/middleware/auth.global.ts` guards every route; public pages are `entrance` and `oauth-google`.
 - Shared modules are optional; an app loads only what it lists. Modules must not assign `runtimeConfig.public.*` (it overrides the app) and must declare every import. `infra` installs `@nuxtjs/seo`/`@vite-pwa/nuxt` only when `ENABLE_SEO`/`ENABLE_PWA`; do not install them disabled (the SEO prerender pipeline breaks SPA/SSG). The i18n base dict lives in the submodule; do not edit it.
 - Tauri: `src-tauri/` per app (crate `webgx`/`webgx-adm`, id `com.webgx.<app>`); `frontendDist: ../dist/public`, `devUrl` = app port. Allow webview origins in `[cors]`: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost` (exact). `window.open` is a no-op in the webview (adm uses `tauri-plugin-opener`; usr hides Google/Telegram OAuth). Android in `gen/android` is committed; cleartext HTTP is debug-only; build with `ANDROID_HOME` set (`pnpm exec tauri android dev`, add `TAURI_DEV_HOST=<lan-ip>` for a device); iOS needs macOS/Xcode. `target/` and `gen/schemas/` are ignored; `Cargo.lock` and `gen/android` are committed.

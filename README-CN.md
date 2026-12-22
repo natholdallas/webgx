@@ -98,9 +98,9 @@
 # Rename the template to your project name.
 # renewal 会去掉 git 子模块绑定：web/packages/natholdallas 会被下载为普通文件
 # 放进新仓库（不再有 .gitmodules）。
-# --no-backup skips the pre-renewal git bundle + conf.toml copy (the clone's
+# no-backup skips the pre-renewal git bundle + conf.toml copy (the clone's
 # template history is not worth keeping; use it only on a throwaway clone).
-./main.sh renewal my-awesome-project --no-backup
+./main.sh renewal my-awesome-project no-backup
 ```
 
 原地修改项目名（保留 `.git` 历史、子模块以及各配置里的 `[db]` 库名）请用 `rename`，
@@ -113,18 +113,32 @@
 ### 开发
 
 ```bash
-# Start all services (backend + user + admin)
+# Start or reuse the local dev stack (idempotent; allocates/reuses a per-repo port slot)
 ./main.sh dev
 
-# Stop development services
+# Show this repo's instance, ports and URLs (exit 0 healthy / 1 unhealthy / 2 not running)
+./main.sh dev status
+
+# Open all apps (default), one app, or API swagger in the browser
+./main.sh dev open            # all apps
+./main.sh dev open usr
+./main.sh dev open adm
+./main.sh dev open api
+
+# Recreate or stop only this repo's instance
+./main.sh dev restart
 ./main.sh dev stop
 ```
 
-> `./main.sh dev` 会启动一个包含三个窗口的 `tmux` 会话：
->
-> - **窗口 0**：Go 后端热重载（gowatch）
-> - **窗口 1**：管理端前端（端口 3001）
-> - **窗口 2**：用户端前端（端口 3000）
+> `./main.sh dev` 首次启动会分配一个空闲端口槽（20000–29999：api + 每个
+> `apps[]` 一个端口），写入 gitignored 的 `.dev.local`（含 `DEV_API_URL`、
+> `DEV_USR_URL`、`DEV_ADM_URL` 等），同时修改本地 `conf.toml` 的
+> `[app] port` 与 `[cors] dev`，并给前端注入 `DEV_PORT` /
+> `NUXT_PUBLIC_API_BASE`。tmux 会话名为 `<pname>-<仓库路径哈希>`（窗口 0 是
+> gowatch 后端热重载，之后每个 app 一个窗口），因此多个项目/克隆可以并行，
+> 不会抢 3000/3001/8080。重启尽量沿用原端口槽；再次执行 `./main.sh dev`
+> 会复用健康实例。Tauri 调试用 `./main.sh dev tauri [usr|adm]` 附着到已运行的
+> 前端（`pnpm dev:tauri` 也走这条命令）；Web 测试仍是主门禁。
 
 ### 构建与部署
 
@@ -132,8 +146,8 @@
 ./main.sh build                # Build backend + both frontends (SSG)
 ./main.sh docs                 # Regenerate Swagger + frontend SDK (alova/wormhole)
 ./main.sh deploy               # Build, sync & (re)start the remote service
-./main.sh deploy --skip-build  # Deploy without rebuilding
-./main.sh deploy --force-service # Overwrite an existing systemd service file
+./main.sh deploy skip-build  # Deploy without rebuilding
+./main.sh deploy force-service # Overwrite an existing systemd service file
 ```
 
 > 🚢 `deploy` **默认使用 Systemd**（部署到 `/srv/http/<name>` 并注册为服务）——在
@@ -298,7 +312,7 @@ app_env[prod:adm:NUXT_PUBLIC_SITE_URL]=https://mgr.example.com
 `deploy` 拒绝发布 `NUXT_PUBLIC_API_BASE` 或 `NUXT_PUBLIC_SITE_URL` 仍指向
 `localhost` / `127.0.0.1` / `example.com|org|net`（或未设置）的产物。解决办法：设置
 `domain_api` / `domain_usr` / `domain_adm`，添加一条 `app_env` 覆盖，或在前端与 API
-共用同一主机时使用 `NUXT_PUBLIC_API_BASE=same-origin`。`--allow-placeholder-env` 可跳过该
+共用同一主机时使用 `NUXT_PUBLIC_API_BASE=same-origin`。`allow-placeholder-env` 可跳过该
 检查；`build` 只会告警。
 
 ### 其他开关
@@ -322,9 +336,9 @@ Web 服务器配置与 `conf.toml` 都在后端重启**之前**安装完成，�
 指向旧目录树的站点配置后面启动。每个远端步骤都会被检查：传输失败、zip 损坏、
 nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）部署失败，而不是报告成功。
 
-- `--skip-build` 复用上一次的产物——当产物是为其他服务器构建时，各应用的 `dist/.built-for`
+- `skip-build` 复用上一次的产物——当产物是为其他服务器构建时，各应用的 `dist/.built-for`
   标记会给出警告
-- `--force-service` 覆盖已存在的 systemd 单元文件（仅 systemctl 模式）
+- `force-service` 覆盖已存在的 systemd 单元文件（仅 systemctl 模式）
 - `./main.sh webconf [server]` 只安装/重载 Web 配置，不重新部署
 - `deploy` 不会覆盖远端 `conf.toml`：仅在远端缺失时从 `conf.server.toml` 上传一次；
   需要重新同步时用 `synconf`
@@ -336,11 +350,11 @@ nginx/caddy 配置被拒或服务未能激活，都会让（该服务器的）�
 
 ### `initremote`
 
-创建一个 GitHub 仓库（默认私有），绑定 `origin`，并设置 upstream——它从不推送。
+创建一个 GitHub 仓库（询问是否公开，默认私有），绑定 `origin`，并设置 upstream——它从不推送。
 
 ```bash
-./main.sh initremote                  # private repo named $pname
-./main.sh initremote my-app --public  # public repo named my-app
+./main.sh initremote               # repo named $pname (prompts for visibility)
+./main.sh initremote my-app        # repo named my-app (prompts for visibility)
 # later: ./main.sh push "commit message"
 ```
 
@@ -383,6 +397,7 @@ webgx/
 │   ├── run.service             # Systemd service unit template
 │   ├── conf.toml               # Default config template
 │   ├── deploy.conf             # Default deploy configuration template
+│   ├── patch-dev-conf.awk      # Dev-only conf.toml patcher (port + cors.dev)
 │   └── nuxt.env                # Default frontend env vars
 └── 📁 docs/                    # Swagger docs (swagger.json)
 ```

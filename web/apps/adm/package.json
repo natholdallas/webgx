@@ -6,7 +6,7 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "dev:tauri": "tauri dev",
+    "dev:tauri": "../../../main.sh dev tauri adm",
     "generate": "nuxt generate --dotenv .env.production",
     "generate:dev": "nuxt generate",
     "generate:release": "node scripts/check-release-env.mjs && nuxt generate --dotenv .env.production",
