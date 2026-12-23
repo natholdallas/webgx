@@ -131,9 +131,9 @@
 ```
 
 > `./main.sh dev` 首次启动会分配一个空闲端口槽（20000–29999：api + 每个
-> `apps[]` 一个端口），写入 gitignored 的 `.dev.local`（含 `DEV_API_URL`、
+> `apps[]` 一个端口），写入 `${XDG_CACHE_HOME:-$HOME/.cache}/<pname>-dev-data-<仓库路径哈希>`（含 `DEV_API_URL`、
 > `DEV_USR_URL`、`DEV_ADM_URL` 等），同时修改本地 `conf.toml` 的
-> `[app] port` 与 `[cors] dev`，并给前端注入 `DEV_PORT` /
+> `[app] port` 与 `[cors] dev`，并给前端注入 `PORT` /
 > `NUXT_PUBLIC_API_BASE`。tmux 会话名为 `<pname>-<仓库路径哈希>`（窗口 0 是
 > gowatch 后端热重载，之后每个 app 一个窗口），因此多个项目/克隆可以并行，
 > 不会抢 3000/3001/8080。重启尽量沿用原端口槽；再次执行 `./main.sh dev`

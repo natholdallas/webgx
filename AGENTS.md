@@ -19,31 +19,31 @@
 
 ## Local dev / browser checks
 
-- Each repo owns one dev instance recorded in the gitignored `.dev.local`
+- Each repo owns one dev instance recorded in the XDG cache file `${XDG_CACHE_HOME:-$HOME/.cache}/<pname>-dev-data-<repo-path-hash>` (a legacy repo-local `.dev.local` is migrated automatically)
   (`DEV_SESSION`, `DEV_API_PORT`, `DEV_API_URL`, `DEV_APP_*`, and
   `DEV_<APP>_{PORT,URL}` aliases such as `DEV_USR_URL`). `./main.sh dev` is
   idempotent: a healthy instance is reused; stale state is cleaned; ports come
   from a free slot in 20000–29999 (api + one port per `apps[]` entry) and are
   wired into local `conf.toml` (`[app] port`, `[cors] dev`) and the frontend
-  launch (`DEV_PORT`, `NUXT_PUBLIC_API_BASE`). The tmux session is
+  launch (`PORT`, `NUXT_PUBLIC_API_BASE`). The tmux session is
   `${pname}-<repo-path-hash>` so clones do not collide.
 - Before any test or browser check, run `./main.sh dev status`:
   - exit 0: this repo's instance is healthy — reuse it and take URLs from
-    `.dev.local` / the status output.
+    `./main.sh dev status`.
   - exit 2: not running — run `./main.sh dev`; it starts tmux, patches the
-    local config, waits for readiness, and writes `.dev.local`.
+    local config, waits for readiness, and writes the state file under `${XDG_CACHE_HOME:-$HOME/.cache}`.
   - exit 1: this repo's instance is unhealthy (or a legacy `$pname` session
     belongs to this repo) — do not start a duplicate and do not kill
     processes; report the status output or use `./main.sh dev restart`.
 - Open pages with `./main.sh dev open [app|api]`: no argument opens every app
   in `apps[]`; an app name opens just that app; `api` opens `/doc/api/v1`.
-  Tests must take URLs from `.dev.local` / `dev status`; never hardcode
+  Tests must take URLs from `./main.sh dev status`; never hardcode
   3000/3001/8080.
 - Never start servers directly for testing: no `pnpm dev`, `nuxt dev`,
   `gowatch`, `./bin/backend`, `tmux new-session`, or `pnpm dev:tauri`.
   Never reuse or kill a tmux session or port owner from another repo;
   `dev stop|restart` only touches the session recorded in this repo's
-  `.dev.local` (or a verified legacy `$pname` session of this repo).
+  XDG cache state file (or a verified legacy `$pname` session of this repo).
 - Web tests are the gate for UI/business logic. For Tauri spot checks use
   `./main.sh dev tauri [usr|adm]` (attaches to the running dev frontend via a
   `--config` override); Tauri-only contracts (opener, dialogs, CSP, tauri

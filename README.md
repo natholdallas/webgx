@@ -131,9 +131,9 @@ each config's `[db]` name — use `rename` instead of the destructive `renewal`:
 ```
 
 > `./main.sh dev` allocates a free port slot (20000–29999: api + one port per
-> app) the first time, stores it in the gitignored `.dev.local` (with
+> app) the first time, stores it in `${XDG_CACHE_HOME:-$HOME/.cache}/<pname>-dev-data-<repo-hash>` (with
 > `DEV_API_URL`, `DEV_USR_URL`, `DEV_ADM_URL`, ...), patches the local
-> `conf.toml` (`[app] port` and `[cors] dev`), and injects `DEV_PORT` /
+> `conf.toml` (`[app] port` and `[cors] dev`), and injects `PORT` /
 > `NUXT_PUBLIC_API_BASE` into each frontend. The tmux session is
 > `<pname>-<repo-hash>` (window 0 is Go backend hot-reload via gowatch, then one
 > window per app), so multiple projects/clones can run side by side without

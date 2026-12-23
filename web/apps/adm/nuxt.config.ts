@@ -21,8 +21,7 @@ export default defineNuxtConfig({
     enabled: false,
   },
   devServer: {
-    // ./main.sh dev allocates a per-repo port and passes it as DEV_PORT.
-    port: Number(process.env.DEV_PORT) || 3001,
+    port: Number(process.env.PORT) || 3001,
   },
 
   css: [
